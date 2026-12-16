@@ -21,7 +21,8 @@ Server ─ tmux-Session pro Projekt
 | `scripts/setup.sh` | Einmalige Einrichtung auf Server oder WSL |
 | `scripts/start-project.sh` | tmux-Session für ein Projekt starten oder wieder öffnen |
 | `scripts/apply-templates.sh` | Vorlagen in ein Projekt-Repo kopieren |
-| `templates/` | `CLAUDE.md`, `AGENTS.md`, `.claude/settings.json` |
+| `templates/` | Code-Projekte: `CLAUDE.md`, `AGENTS.md`, `.claude/settings.json` |
+| `templates/study/` | Studienordner (Reports, Abgaben): `CLAUDE.md` – mit `apply-templates.sh --study` |
 
 ## Schnellstart
 

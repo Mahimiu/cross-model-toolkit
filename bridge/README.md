@@ -8,6 +8,7 @@ Eine einzige Python-Datei (`agy_bridge.py`, ca. 230 Zeilen). Über sie kann Clau
 |---|---|
 | `agy_ask(question, directory, thorough=False)` | Antigravity eine Frage zum Projekt stellen |
 | `agy_review_diff(directory, base="main", focus="", thorough=False)` | Die Bridge holt selbst `git diff <base>` und lässt Antigravity den Diff reviewen |
+| `agy_review_text(file, focus="", audience="", thorough=False)` | Feedback zu einem Text (Report, Kapitel, Essay) – Struktur, Argumentation, Belege, Verständlichkeit, Sprache. Schreibt **nicht** um. Nur Textdateien (`.md`, `.txt`, `.tex` …), Word/PDF vorher mit `pandoc` umwandeln |
 
 ## Sicherheit (warum das sicherer ist als fremde Bridges)
 

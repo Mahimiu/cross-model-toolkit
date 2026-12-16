@@ -1,22 +1,30 @@
 #!/usr/bin/env bash
-# Kopiert die Vorlagen (CLAUDE.md, AGENTS.md, .claude/settings.json) in ein Projekt-Repo.
-# Bestehende Dateien werden NIE überschrieben.
+# Kopiert die Vorlagen in einen Ordner. Bestehende Dateien werden NIE überschrieben.
 #
-#   ./scripts/apply-templates.sh ~/projects/HikePlanner
+#   ./scripts/apply-templates.sh ~/projects/HikePlanner              # Code-Projekt
+#   ./scripts/apply-templates.sh --study "~/Documents/ZHAW/Semester 7/LEIKE"   # Studienordner
 #
 # Danach die Platzhalter <<...>> in den Dateien ausfüllen (oder Claude bitten:
 # "Passe CLAUDE.md und settings.json an dieses Repo an").
 set -euo pipefail
 
-[ $# -eq 1 ] || { echo "Benutzung: $(basename "$0") <pfad-zum-repo>"; exit 1; }
+STUDY=false
+if [ "${1:-}" = "--study" ]; then STUDY=true; shift; fi
+[ $# -eq 1 ] || { echo "Benutzung: $(basename "$0") [--study] <pfad-zum-ordner>"; exit 1; }
 TOOLKIT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 REPO="$(cd "$1" && pwd)"
 
-[ -d "$REPO/.git" ] || echo "Hinweis: $REPO ist kein Git-Repo (fahre trotzdem fort)."
+if $STUDY; then
+  FILES=(CLAUDE.md); SRC_DIR="$TOOLKIT_DIR/templates/study"
+  mkdir -p "$REPO/texte"
+else
+  FILES=(CLAUDE.md AGENTS.md .claude/settings.json); SRC_DIR="$TOOLKIT_DIR/templates"
+  [ -d "$REPO/.git" ] || echo "Hinweis: $REPO ist kein Git-Repo (fahre trotzdem fort)."
+fi
 
 copied=0
-for rel in CLAUDE.md AGENTS.md .claude/settings.json; do
-  src="$TOOLKIT_DIR/templates/$rel"
+for rel in "${FILES[@]}"; do
+  src="$SRC_DIR/$rel"
   dst="$REPO/$rel"
   if [ -e "$dst" ]; then
     echo "  übersprungen (existiert schon): $rel"

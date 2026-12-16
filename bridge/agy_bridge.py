@@ -313,6 +313,58 @@ def agy_review_diff(directory: str, base: str = "main", focus: str = "", thoroug
     return _run_agy(prompt, cwd, "agy_review_diff", thorough)
 
 
+TEXT_SUFFIXES = {".md", ".markdown", ".txt", ".tex", ".rst", ".adoc", ".org", ".qmd", ".rmd"}
+MAX_TEXT_CHARS = int(os.environ.get("AGY_BRIDGE_MAX_TEXT_CHARS", "60000"))
+
+
+@mcp.tool()
+def agy_review_text(file: str, focus: str = "", audience: str = "", thorough: bool = False) -> str:
+    """Lässt Antigravity einen Text (Report, Kapitel, Essay, Folien-Skript) kritisch lesen
+    und gibt Feedback – OHNE den Text umzuschreiben.
+
+    file:     absoluter Pfad zu einer Textdatei (.md, .txt, .tex, …) in einem freigegebenen Ordner.
+              Word/PDF vorher umwandeln, z.B.: pandoc bericht.docx -o bericht.md
+    focus:    optional, z.B. "Argumentation in Kapitel 3" oder "roter Faden"
+    audience: optional, z.B. "Dozierende ZHAW, Modul Business IT Strategy"
+    thorough: true für wichtige Abgaben (Bachelorarbeit, benotete Reports)
+    """
+    path = Path(file).expanduser().resolve()
+    _check_dir(str(path.parent))  # gleiche Ordner-Freigabe wie bei den anderen Tools
+    if not path.is_file():
+        raise ValueError(f"Datei nicht gefunden: {path}")
+    if path.suffix.lower() not in TEXT_SUFFIXES:
+        raise ValueError(
+            f"{path.suffix or 'Dateien ohne Endung'} wird nicht unterstützt. Erlaubt: {sorted(TEXT_SUFFIXES)}. "
+            "Word/PDF vorher umwandeln, z.B. `pandoc datei.docx -o datei.md`."
+        )
+    text = path.read_text(encoding="utf-8", errors="replace")
+    if not text.strip():
+        return "Die Datei ist leer."
+    shortened = len(text) > MAX_TEXT_CHARS
+    text = _truncate(text, MAX_TEXT_CHARS)
+
+    prompt = (
+        f"{READ_ONLY_NOTE}\n\n"
+        "Du bist ein strenger, fairer Gutachter für Studien- und Fachtexte. Lies den folgenden Text "
+        "und gib Feedback. Schreibe den Text NICHT um und liefere keine fertigen Ersatzpassagen – "
+        "nur konkrete Hinweise, damit die Autorin/der Autor selbst überarbeitet.\n\n"
+        "Prüfe:\n"
+        "1. Struktur und roter Faden (Gliederung, Übergänge, passt die Einleitung zum Fazit?)\n"
+        "2. Argumentation (Behauptungen ohne Begründung, Widersprüche, Lücken, Zirkelschlüsse)\n"
+        "3. Belege (fehlende Quellen, unbelegte Zahlen, Aussagen, die eine Quelle bräuchten)\n"
+        "4. Verständlichkeit (unklare Sätze, undefinierte Fachbegriffe, zu lange Sätze)\n"
+        "5. Sprache (Rechtschreibung, Grammatik, Stil – nur auffällige Stellen)\n\n"
+        "Antworte in der Sprache des Textes als Markdown-Liste, sortiert nach Wichtigkeit "
+        "(wichtig / mittel / klein). Nenne bei jedem Punkt die Stelle (Überschrift oder kurzes Zitat "
+        "von max. 10 Wörtern). Schliesse mit den 3 wirksamsten nächsten Schritten.\n"
+        + (f"Besonderer Fokus: {focus}\n" if focus else "")
+        + (f"Zielpublikum: {audience}\n" if audience else "")
+        + ("Hinweis: Der Text wurde gekürzt, beurteile nur den sichtbaren Teil.\n" if shortened else "")
+        + f"\n--- TEXT: {path.name} ---\n{text}\n--- ENDE TEXT ---"
+    )
+    return _run_agy(prompt, path.parent, "agy_review_text", thorough)
+
+
 if __name__ == "__main__":
     if not ALLOWED_ROOTS:
         print("[agy-bridge] Warnung: AGY_BRIDGE_ALLOWED_ROOTS ist leer – alle Aufrufe werden abgelehnt.",
