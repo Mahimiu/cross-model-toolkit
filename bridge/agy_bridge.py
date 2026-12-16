@@ -49,6 +49,24 @@ FALLBACK_MODEL = os.environ.get("AGY_BRIDGE_FALLBACK_MODEL", "gemini-4-neon-high
 # agy_delegate: Fleissarbeit -> günstigeres Modell, längere Zeitgrenze
 DELEGATE_MODEL = os.environ.get("AGY_BRIDGE_DELEGATE_MODEL", "gemini-4-neon-high")
 DELEGATE_TIMEOUT = max(120, int(os.environ.get("AGY_BRIDGE_DELEGATE_TIMEOUT", "1200")))
+# Was agy bei agy_delegate ohne Rückfrage ausführen darf (nur für diese Sitzung, via --settings;
+# deine globale ~/.gemini/antigravity-cli/settings.json bleibt unverändert). Syntax: action(target),
+# command(x) gilt als Präfix. "deny" gewinnt immer gegen "allow".
+DELEGATE_ALLOW = [
+    "command(mkdir)", "command(ls)", "command(cat)", "command(head)", "command(tail)",
+    "command(grep)", "command(find)", "command(wc)", "command(pwd)",
+    "command(git status)", "command(git diff)", "command(git log)", "command(git show)",
+]
+DELEGATE_ALLOW_TESTS = [  # nur mit AGY_BRIDGE_DELEGATE_ALLOW_TESTS=1 – läuft zusätzlich in der Sandbox
+    "command(pytest)", "command(python -m pytest)", "command(python3 -m pytest)",
+    "command(npm test)", "command(npm run test)",
+]
+DELEGATE_DENY = [
+    "command(rm)", "command(sudo)", "command(curl)", "command(wget)", "command(ssh)", "command(scp)",
+    "command(pip)", "command(pip3)", "command(npm install)", "command(npm i)", "command(brew)",
+    "command(git push)", "command(git commit)", "command(git reset)", "command(git checkout)",
+    "command(git switch)", "command(git branch)", "command(git worktree)",
+]
 WORKTREE_DIR = Path(
     os.environ.get("AGY_BRIDGE_WORKTREE_DIR", str(Path.home() / ".agy-bridge" / "worktrees"))
 ).expanduser()
@@ -163,7 +181,7 @@ def _plan_artifacts(conversation_id) -> str:
 
 
 def _call_agy(prompt: str, cwd: Path, model: str, mode: str = "plan",
-              timeout: int = TIMEOUT) -> tuple[int, str | None, str, str]:
+              timeout: int = TIMEOUT, extra_args: list[str] | None = None) -> tuple[int, str | None, str, str]:
     """Ein einzelner agy-Aufruf. Gibt (returncode, response, extra_hinweis, stderr) zurück."""
     args = [
         AGY,
@@ -172,6 +190,7 @@ def _call_agy(prompt: str, cwd: Path, model: str, mode: str = "plan",
         "--mode", mode,                         # Prinzip 2: "plan" = nur lesen (nur agy_delegate nutzt accept-edits)
         "--model", model,                       # Denkstufe steckt im Modellnamen
         "--print-timeout", f"{timeout - 30}s",  # agy soll vor unserer harten Grenze aufhören
+        *(extra_args or []),
     ]
     popen_kwargs: dict = dict(
         cwd=str(cwd),
@@ -227,7 +246,7 @@ def _git_state(cwd: Path) -> str | None:
 
 def _run_agy(prompt: str, cwd: Path, tool: str, thorough: bool = False, *, mode: str = "plan",
              guard_dir: Path | None = None, models: list[str] | None = None,
-             timeout: int = TIMEOUT) -> str:
+             timeout: int = TIMEOUT, extra_args: list[str] | None = None) -> str:
     if not AGY:
         raise RuntimeError("`agy` nicht gefunden. Ist die Antigravity CLI installiert und `agy` im PATH?")
     _check_config()
@@ -243,7 +262,7 @@ def _run_agy(prompt: str, cwd: Path, tool: str, thorough: bool = False, *, mode:
 
     for i, model in enumerate(models):
         started = time.monotonic()
-        rc, response, extra, stderr = _call_agy(prompt, cwd, model, mode, timeout)
+        rc, response, extra, stderr = _call_agy(prompt, cwd, model, mode, timeout, extra_args)
         _log({
             "tool": tool, "cwd": str(cwd), "model": model, "thorough": thorough, "mode": mode,
             "prompt_chars": len(prompt), "prompt_start": prompt[:120],
@@ -262,6 +281,13 @@ def _run_agy(prompt: str, cwd: Path, tool: str, thorough: bool = False, *, mode:
                 used = f"[Antwort von Reserve-Modell {model} – {models[0]} war nicht verfügbar]\n\n"
             return used + response + extra
 
+        if "auto-denied" in stderr or "cannot prompt" in stderr:
+            raise RuntimeError(
+                f"agy ({model}) wollte etwas tun, das im Hintergrund nicht freigegeben ist, und hat abgebrochen.\n"
+                "Das ist eine Schutzmassnahme, kein Absturz. Die Aufgabe ggf. so formulieren, dass agy nur "
+                "Dateien bearbeitet und keine Befehle ausführt (Tests lässt Claude laufen).\n"
+                f"--- Meldung von agy ---\n{_truncate(stderr.strip(), 1500)}"
+            )
         # Kontingent erschöpft? Dann (einmal) mit dem Reserve-Modell versuchen.
         if i + 1 < len(models) and QUOTA_RE.search(f"{response or ''}\n{stderr}"):
             continue
@@ -430,6 +456,9 @@ def agy_delegate(directory: str, task: str, base: str = "HEAD", thorough: bool =
         f"{task}\n\n"
         "Regeln:\n"
         "- Ändere nur Dateien in diesem Ordner und nur, was für die Aufgabe nötig ist.\n"
+        "- Arbeite mit deinen Datei-Werkzeugen (lesen, anlegen, bearbeiten). Führe KEINE Shell-Befehle aus –\n"
+        "  ausser einfachen Lese-Befehlen (ls, cat, grep, find) und mkdir. Andere Befehle sind gesperrt und\n"
+        "  würden den ganzen Lauf abbrechen. Tests NICHT selbst ausführen, das macht Claude danach.\n"
         "- Keine Secrets/.env anfassen, nichts herunterladen, keine Pakete installieren, nichts löschen,\n"
         "  was nicht zur Aufgabe gehört. Nicht committen – das übernimmt die Bridge.\n"
         "- Erfinde keine APIs: Lies den vorhandenen Code, bevor du ihn verwendest.\n"
@@ -441,8 +470,11 @@ def agy_delegate(directory: str, task: str, base: str = "HEAD", thorough: bool =
 
     keep_branch = False
     try:
+        allow = DELEGATE_ALLOW + (DELEGATE_ALLOW_TESTS if os.environ.get("AGY_BRIDGE_DELEGATE_ALLOW_TESTS") == "1" else [])
+        session_settings = json.dumps({"permissions": {"allow": allow, "deny": DELEGATE_DENY}})
         answer = _run_agy(prompt, wt, "agy_delegate", thorough, mode="accept-edits",
-                          guard_dir=repo, models=models, timeout=DELEGATE_TIMEOUT)
+                          guard_dir=repo, models=models, timeout=DELEGATE_TIMEOUT,
+                          extra_args=["--sandbox", "--settings", session_settings])
         _git(["add", "-A"], wt)
         _git(["-c", "user.name=Antigravity (agy)", "-c", "user.email=agy@localhost",
                        "commit", "-q", "--no-verify", "-m", f"agy: {task[:72]}"], wt)

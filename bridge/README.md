@@ -16,6 +16,7 @@ Eine einzige Python-Datei (`agy_bridge.py`, ca. 230 Zeilen). Über sie kann Clau
 - **Ordner-Freigabe:** Nur Ordner unter `AGY_BRIDGE_ALLOWED_ROOTS` sind erlaubt. Ohne diese Einstellung lehnt die Bridge alles ab. Tricks wie `../` und Symlinks werden aufgelöst und abgefangen.
 - **Nur-Lese-Modus:** `agy` läuft bei ask/review immer mit `--mode plan` (nur `agy_delegate` darf schreiben – und nur in einer separaten Git-Kopie) und nie mit `--dangerously-skip-permissions`. Damit greift der Auto-Modus von agy (Dateien ändern ohne zu fragen) bei der Bridge nicht.
 - **Kein Slash-Befehl am Anfang:** Der Prompt beginnt immer mit festem Text. `--disable-slash-commands` wird bewusst nicht verwendet, weil es laut agy `--mode plan` wirkungslos macht.
+- **`agy_delegate` abgesichert:** läuft mit `--sandbox` (Befehle in einer abgeschotteten Umgebung) und mit Freigaben **nur für diese Sitzung** über `--settings`. Deine globale `~/.gemini/antigravity-cli/settings.json` bleibt unverändert. Erlaubt sind nur Lese-Befehle (`ls`, `cat`, `grep`, `find` …) und `mkdir`, gesperrt sind u.a. `rm`, `curl`, `pip`, `git push/commit/reset`. Braucht agy etwas anderes, bricht es mit einer klaren Meldung ab, und es bleibt nichts zurück.
 - **Wächter:** Vor und nach jedem Aufruf vergleicht die Bridge `git status`. Hat sich etwas verändert, steht eine deutliche Warnung in der Antwort.
 - **Nur Gemini:** Als Modell sind nur `gemini-…` erlaubt, damit Claude nicht seinen eigenen Code reviewt.
 - **Kein Shell-Aufruf:** Argumente gehen als Liste an `agy`, ohne `shell=True`.
@@ -64,6 +65,7 @@ Prüfen: In Claude Code `/mcp` eingeben. Dort sollte `agy-bridge` mit 2 Tools er
 | `AGY_BRIDGE_DELEGATE_MODEL` | `gemini-4-neon-high` | Modell für `agy_delegate` (Fleissarbeit, schont Kontingent) |
 | `AGY_BRIDGE_DELEGATE_TIMEOUT` | `1200` | Max. Sekunden für `agy_delegate` |
 | `AGY_BRIDGE_WORKTREE_DIR` | `~/.agy-bridge/worktrees` | Wo die temporären Kopien angelegt werden |
+| `AGY_BRIDGE_DELEGATE_ALLOW_TESTS` | *(aus)* | `1` = agy darf bei `agy_delegate` auch `pytest`/`npm test` ausführen (in der Sandbox) |
 | `AGY_BRIDGE_TIMEOUT` | `600` | Max. Sekunden pro Aufruf |
 | `AGY_BRIDGE_MAX_CHARS` | `24000` | Max. Prompt-Länge, längere Diffs werden gekürzt |
 | `AGY_BRIDGE_AGY_PATH` | *(aus PATH)* | Pfad zu `agy`, falls es nicht im PATH ist |
