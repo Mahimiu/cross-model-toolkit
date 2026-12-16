@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# cross-model-toolkit – einmalige Einrichtung auf einem Ubuntu/Debian-Server oder in WSL.
+# cross-model-toolkit – einmalige Einrichtung auf macOS (Homebrew), einem Ubuntu/Debian-Server oder in WSL.
 #
 #   ./scripts/setup.sh                 # Projekte liegen in ~/projects
 #   PROJECTS_DIR=~/code ./scripts/setup.sh
 #
 # Was das Skript macht (und nur das):
-#   1. installiert tmux und git per apt (falls sie fehlen)
+#   1. installiert tmux und git per brew (macOS) bzw. apt (Linux), falls sie fehlen
 #   2. verlinkt tmux/tmux.conf nach ~/.tmux.conf (alte Datei wird gesichert)
 #   3. schreibt ~/.config/cross-model/config (Pfad zu Projekten und Toolkit)
 #   4. registriert die agy-bridge in Claude Code (falls claude, uv und agy vorhanden sind)
@@ -31,12 +31,16 @@ for pkg in tmux git; do
   if command -v "$pkg" >/dev/null 2>&1; then ok "$pkg vorhanden"; else need_apt+=("$pkg"); fi
 done
 if ((${#need_apt[@]})); then
-  if command -v apt-get >/dev/null 2>&1; then
+  if command -v brew >/dev/null 2>&1; then          # macOS (Homebrew)
+    echo "  installiere mit Homebrew: ${need_apt[*]}"
+    brew install "${need_apt[@]}"
+    ok "installiert: ${need_apt[*]}"
+  elif command -v apt-get >/dev/null 2>&1; then     # Ubuntu/Debian/WSL
     echo "  installiere: ${need_apt[*]} (sudo nötig)"
     sudo apt-get update -qq && sudo apt-get install -y -qq "${need_apt[@]}"
     ok "installiert: ${need_apt[*]}"
   else
-    warn "kein apt gefunden – bitte selbst installieren: ${need_apt[*]}"
+    warn "weder brew noch apt gefunden – bitte selbst installieren: ${need_apt[*]}"
     missing+=("${need_apt[@]}")
   fi
 fi
@@ -97,8 +101,8 @@ else
   for m in "${missing[@]}"; do
     case "$m" in
       claude) echo "   • Claude Code:  https://code.claude.com/docs  (Abschnitt Setup)";;
-      uv)     echo "   • uv:           https://docs.astral.sh/uv/getting-started/installation/";;
-      agy)    echo "   • Antigravity:  https://antigravity.google  → danach einmal 'agy' starten und einloggen";;
+      uv)     echo "   • uv:           macOS: brew install uv  ·  sonst: https://docs.astral.sh/uv/getting-started/installation/";;
+      agy)    echo "   • Antigravity CLI:  https://antigravity.google/docs/cli/install  → danach einmal 'agy' starten und einloggen";;
       *)      echo "   • $m:  per Paketmanager installieren";;
     esac
   done
