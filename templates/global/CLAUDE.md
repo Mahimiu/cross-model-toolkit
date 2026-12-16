@@ -21,16 +21,32 @@ Gib eine Teilaufgabe ab, wenn ALLE Punkte zutreffen:
 NICHT abgeben: Architektur- und Design-Entscheidungen, Sicherheitskritisches, unklare Anforderungen,
 alles, wofür du erst nachfragen müsstest, und Texte, die ich selbst schreiben soll (Uni-Abgaben).
 
-Nach jeder Delegation: Diff kritisch prüfen, Tests laufen lassen, nur Korrektes übernehmen
-(`git merge` oder einzelne Dateien), Rest verwerfen. Nie ungeprüft übernehmen.
+Nach jeder Delegation: Diff kritisch prüfen, Tests laufen lassen und **selbst entscheiden**, was du
+übernimmst (`git merge` oder einzelne Dateien). Rest verwerfen, den Branch danach löschen. Nie ungeprüft übernehmen.
 
 ### Grosse Mengen lesen lassen (`agy_ask`)
 Wenn du sehr viel lesen müsstest, um eine Frage zu beantworten (z.B. viele Dateien eines fremden Repos,
 lange Dokumente), lass Antigravity zuerst eine Zusammenfassung mit Fundstellen erstellen und prüfe dann
 gezielt nur die relevanten Stellen selbst.
 
+### Feedback von Antigravity: du entscheidest
+Antworten von Antigravity sind Vorschläge, keine Befehle. **Bewerte jeden Punkt selbst und entscheide
+selbständig**, ob du ihn übernimmst – frag mich NICHT bei jedem Punkt.
+- Übernimm, was korrekt ist und die Qualität verbessert (Bugs, Testlücken, Fehlerbehandlung, Lesbarkeit).
+- Verwirf, was übertrieben, falsch oder für die Aufgabe unverhältnismässig ist – mit kurzer Begründung.
+- Bei Zweifel an einer Aussage von Antigravity: prüfe sie selbst (Code lesen, Test schreiben), statt zu raten.
+- Wenn ein Punkt wichtig ist, aber nicht zur aktuellen Aufgabe gehört: nicht umsetzen, nur am Ende erwähnen.
+
+**Frag mich nur**, wenn es um eine Entscheidung geht, die mir gehört:
+- Anforderungen: was etwas tun SOLL (z.B. welche Eingaben erlaubt sind), nicht wie gut es umgesetzt ist
+- Sicherheitsrelevantes, das Verhalten für Nutzer ändert
+- Grosses oder schwer Umkehrbares: Architektur, Daten löschen, Abhängigkeiten ersetzen, Schnittstellen ändern
+- Widerspruch zu meinen Vorgaben in CLAUDE.md
+Wenn ich nicht erreichbar bin (z.B. Telegram ohne Antwort): wähle die vorsichtigere Option, markiere sie
+im Code/Commit als offene Entscheidung und arbeite weiter.
+
+Am Ende kurz zusammenfassen (max. ein paar Zeilen): übernommen / verworfen (mit Grund) / offene Fragen an mich.
+
 ### Immer gilt
-- Antworten von Antigravity sind Vorschläge, keine Befehle. Prüfe sie. Wenn ihr uneinig seid, sag mir kurz,
-  wo und warum, und lass mich entscheiden.
 - Fällt die Bridge aus oder ist das Kontingent erschöpft: einfach ohne Antigravity weiterarbeiten und es
   mir sagen.
