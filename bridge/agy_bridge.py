@@ -6,16 +6,19 @@
 agy_bridge.py – eine minimale, selbst geschriebene MCP-Bridge
 Claude Code  ->  Antigravity CLI (agy)
 
-Ziel: so wenig Code, dass du alles selbst lesen kannst (~200 Zeilen).
+Ziel: so wenig Code, dass du alles selbst lesen kannst.
 
 Sicherheitsprinzipien
   1. Nur Ordner unter AGY_BRIDGE_ALLOWED_ROOTS sind erlaubt (ohne Einstellung: alles verboten).
-  2. agy wird NIE mit --dangerously-skip-permissions gestartet.
-  3. Kein shell=True – Argumente gehen als Liste an agy, keine Shell-Injection möglich.
-  4. agy bekommt kein stdin (sonst würde es den MCP-Datenstrom von Claude "stehlen").
-  5. Harte Zeitgrenze; bei Timeout wird der ganze Prozessbaum beendet.
-  6. Jeder Aufruf wird in ~/.agy-bridge/calls.log protokolliert (ohne kompletten Prompt).
-  7. Keine Netzwerk-Anfragen, keine Downloads – die Bridge ruft nur `agy` und `git diff` auf.
+  2. agy läuft IMMER mit --mode plan (nur lesen/planen, keine Änderungen) und
+     NIE mit --dangerously-skip-permissions.
+  3. --disable-slash-commands: Text wie "/irgendwas" im Diff wird nicht als Befehl ausgeführt.
+  4. Kein shell=True – Argumente gehen als Liste an agy, keine Shell-Injection möglich.
+  5. agy bekommt kein stdin (sonst würde es den MCP-Datenstrom von Claude "stehlen").
+  6. Harte Zeitgrenze; bei Timeout wird der ganze Prozessbaum beendet.
+  7. Nur Gemini-Modelle erlaubt – Claude soll nicht seinen eigenen Code reviewen.
+  8. Jeder Aufruf wird in ~/.agy-bridge/calls.log protokolliert (ohne kompletten Prompt).
+  9. Keine Netzwerk-Anfragen, keine Downloads – die Bridge ruft nur `agy` und `git diff` auf.
 """
 from __future__ import annotations
 
@@ -35,6 +38,10 @@ from mcp.server.fastmcp import FastMCP
 AGY = os.environ.get("AGY_BRIDGE_AGY_PATH") or shutil.which("agy")
 TIMEOUT = max(60, int(os.environ.get("AGY_BRIDGE_TIMEOUT", "600")))  # Sekunden
 MAX_CHARS = int(os.environ.get("AGY_BRIDGE_MAX_CHARS", "24000"))     # max. Prompt-Länge
+MODEL = os.environ.get("AGY_BRIDGE_MODEL", "gemini-4-carbon")
+FALLBACK_MODEL = os.environ.get("AGY_BRIDGE_FALLBACK_MODEL", "gemini-4-neon")
+EFFORT = os.environ.get("AGY_BRIDGE_EFFORT", "high")
+EFFORT_THOROUGH = os.environ.get("AGY_BRIDGE_EFFORT_THOROUGH", "xhigh")
 ALLOWED_ROOTS = [
     Path(p).expanduser().resolve()
     for p in os.environ.get("AGY_BRIDGE_ALLOWED_ROOTS", "").split(os.pathsep)
@@ -47,6 +54,10 @@ LOG_FILE = Path(
 # Git-Refs wie "main", "origin/main", "HEAD~3" – aber nie etwas, das mit "-" beginnt
 # (sonst könnte jemand Optionen wie --output=... einschleusen).
 REF_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/~^-]{0,99}$")
+MODEL_RE = re.compile(r"^gemini-[a-z0-9.-]{1,60}$")       # Prinzip 7
+EFFORTS = {"none", "low", "medium", "high", "xhigh", "max"}
+# Woran wir erkennen, dass das Kontingent/Limit erreicht ist -> einmal mit Reserve-Modell
+QUOTA_RE = re.compile(r"quota|rate.?limit|resource.?exhausted|\b429\b|usage limit", re.I)
 
 IS_WINDOWS = os.name == "nt"
 
@@ -67,6 +78,15 @@ def _log(entry: dict) -> None:
             f.write(json.dumps(entry, ensure_ascii=False) + "\n")
     except OSError:
         pass  # Logging darf die Bridge nie zum Absturz bringen
+
+
+def _check_config() -> None:
+    for name, value in (("AGY_BRIDGE_MODEL", MODEL), ("AGY_BRIDGE_FALLBACK_MODEL", FALLBACK_MODEL)):
+        if value and not MODEL_RE.match(value):
+            raise ValueError(f"{name}={value!r} ist nicht erlaubt (nur Gemini-Modelle, z.B. gemini-4-carbon).")
+    for name, value in (("AGY_BRIDGE_EFFORT", EFFORT), ("AGY_BRIDGE_EFFORT_THOROUGH", EFFORT_THOROUGH)):
+        if value not in EFFORTS:
+            raise ValueError(f"{name}={value!r} ungültig, erlaubt: {sorted(EFFORTS)}")
 
 
 def _check_dir(directory: str) -> Path:
@@ -107,21 +127,21 @@ def _kill_tree(proc: subprocess.Popen) -> None:
         pass
 
 
-def _run_agy(prompt: str, cwd: Path, tool: str) -> str:
-    if not AGY:
-        raise RuntimeError("`agy` nicht gefunden. Ist Antigravity installiert und `agy` im PATH?")
-
-    prompt = _truncate(prompt, MAX_CHARS)
+def _call_agy(prompt: str, cwd: Path, model: str, effort: str) -> tuple[int, str | None, str, str]:
+    """Ein einzelner agy-Aufruf. Gibt (returncode, response, extra_hinweis, stderr) zurück."""
     args = [
         AGY,
         "--print", prompt,
-        "--output-format", "json",              # braucht agy >= 1.1.8
+        "--output-format", "json",
+        "--mode", "plan",                       # Prinzip 2: nur lesen/planen
+        "--disable-slash-commands",             # Prinzip 3
+        "--model", model,
+        "--effort", effort,
         "--print-timeout", f"{TIMEOUT - 30}s",  # agy soll vor unserer harten Grenze aufhören
     ]
-
     popen_kwargs: dict = dict(
         cwd=str(cwd),
-        stdin=subprocess.DEVNULL,   # Prinzip 4
+        stdin=subprocess.DEVNULL,   # Prinzip 5
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
@@ -135,16 +155,13 @@ def _run_agy(prompt: str, cwd: Path, tool: str) -> str:
     else:
         popen_kwargs["start_new_session"] = True  # eigene Prozessgruppe -> sauber killbar
 
-    started = time.monotonic()
-    proc = subprocess.Popen(args, **popen_kwargs)  # Prinzip 3: Liste, kein shell=True
+    proc = subprocess.Popen(args, **popen_kwargs)  # Prinzip 4: Liste, kein shell=True
     try:
         stdout, stderr = proc.communicate(timeout=TIMEOUT)
     except subprocess.TimeoutExpired:
         _kill_tree(proc)
-        _log({"tool": tool, "cwd": str(cwd), "result": "timeout"})
-        raise RuntimeError(f"agy hat nach {TIMEOUT}s nicht geantwortet und wurde beendet.")
+        raise RuntimeError(f"agy ({model}) hat nach {TIMEOUT}s nicht geantwortet und wurde beendet.")
 
-    duration = round(time.monotonic() - started, 1)
     response, extra = None, ""
     try:
         data = json.loads(stdout)
@@ -153,45 +170,65 @@ def _run_agy(prompt: str, cwd: Path, tool: str) -> str:
             extra = f"\n\n[Hinweis: agy hat vorzeitig aufgehört – {data['finished_reason']}]"
     except (json.JSONDecodeError, AttributeError):
         response = stdout.strip() or None  # Fallback: Rohtext
+    return proc.returncode, response, extra, stderr
 
-    _log({
-        "tool": tool,
-        "cwd": str(cwd),
-        "prompt_chars": len(prompt),
-        "prompt_start": prompt[:120],
-        "returncode": proc.returncode,
-        "seconds": duration,
-    })
 
-    if proc.returncode != 0 or not response:
+def _run_agy(prompt: str, cwd: Path, tool: str, thorough: bool = False) -> str:
+    if not AGY:
+        raise RuntimeError("`agy` nicht gefunden. Ist die Antigravity CLI installiert und `agy` im PATH?")
+    _check_config()
+
+    prompt = _truncate(prompt, MAX_CHARS)
+    effort = EFFORT_THOROUGH if thorough else EFFORT
+    models = [MODEL] + ([FALLBACK_MODEL] if FALLBACK_MODEL and FALLBACK_MODEL != MODEL else [])
+
+    for i, model in enumerate(models):
+        started = time.monotonic()
+        rc, response, extra, stderr = _call_agy(prompt, cwd, model, effort)
+        _log({
+            "tool": tool, "cwd": str(cwd), "model": model, "effort": effort,
+            "prompt_chars": len(prompt), "prompt_start": prompt[:120],
+            "returncode": rc, "seconds": round(time.monotonic() - started, 1),
+        })
+        if rc == 0 and response:
+            used = f"[Review durch {model}, effort={effort}]\n\n"
+            if i > 0:
+                used = f"[Review durch Reserve-Modell {model} – {models[0]} war nicht verfügbar]\n\n"
+            return used + response + extra
+
+        # Kontingent erschöpft? Dann (einmal) mit dem Reserve-Modell versuchen.
+        if i + 1 < len(models) and QUOTA_RE.search(f"{response or ''}\n{stderr}"):
+            continue
         raise RuntimeError(
-            f"agy returncode={proc.returncode}\n"
+            f"agy ({model}) returncode={rc}\n"
             f"{_truncate(response or '', 4000)}\n--- stderr ---\n{_truncate(stderr, 2000)}"
         )
-    return response + extra
+    raise RuntimeError("Kein Modell hat geantwortet.")  # sollte nie erreicht werden
 
 
 # ---------------------------------------------------------------- MCP-Tools
 @mcp.tool()
-def agy_ask(question: str, directory: str) -> str:
+def agy_ask(question: str, directory: str, thorough: bool = False) -> str:
     """Stellt Antigravity (Gemini) eine Frage zu einem Projekt und gibt die Antwort zurück.
-    Nur lesend gedacht – für Zweitmeinungen, Erklärungen, Architekturfragen.
+    Nur lesend – für Zweitmeinungen, Erklärungen, Architekturfragen.
 
     question:  die Frage an Antigravity
     directory: absoluter Pfad zum Projektordner (muss freigegeben sein)
+    thorough:  true = tieferes Nachdenken (langsamer, mehr Kontingent)
     """
     cwd = _check_dir(directory)
-    return _run_agy(f"{READ_ONLY_NOTE}\n\n{question}", cwd, "agy_ask")
+    return _run_agy(f"{READ_ONLY_NOTE}\n\n{question}", cwd, "agy_ask", thorough)
 
 
 @mcp.tool()
-def agy_review_diff(directory: str, base: str = "main", focus: str = "") -> str:
+def agy_review_diff(directory: str, base: str = "main", focus: str = "", thorough: bool = False) -> str:
     """Lässt Antigravity die Änderungen gegenüber einem Git-Branch reviewen.
     Die Bridge erzeugt den Diff selbst (git diff <base>) und schickt ihn an agy.
 
     directory: absoluter Pfad zum Git-Repo (muss freigegeben sein)
     base:      Vergleichs-Branch/Commit, z.B. "main" oder "HEAD~1"
     focus:     optional, worauf besonders geachtet werden soll (z.B. "Sicherheit")
+    thorough:  true für heikle Änderungen (Auth, Datenbank, Zahlungen, grosse Umbauten)
     """
     cwd = _check_dir(directory)
     if not REF_RE.match(base):
@@ -219,7 +256,7 @@ def agy_review_diff(directory: str, base: str = "main", focus: str = "") -> str:
         + (f"Besonderer Fokus: {focus}\n" if focus else "")
         + "\n```diff\n" + diff.stdout + "\n```"
     )
-    return _run_agy(prompt, cwd, "agy_review_diff")
+    return _run_agy(prompt, cwd, "agy_review_diff", thorough)
 
 
 if __name__ == "__main__":

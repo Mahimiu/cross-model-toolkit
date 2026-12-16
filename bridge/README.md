@@ -6,13 +6,15 @@ Eine einzige Python-Datei (`agy_bridge.py`, ca. 230 Zeilen). Über sie kann Clau
 
 | Tool | Wofür |
 |---|---|
-| `agy_ask(question, directory)` | Antigravity eine Frage zum Projekt stellen |
-| `agy_review_diff(directory, base="main", focus="")` | Die Bridge holt selbst `git diff <base>` und lässt Antigravity den Diff reviewen |
+| `agy_ask(question, directory, thorough=False)` | Antigravity eine Frage zum Projekt stellen |
+| `agy_review_diff(directory, base="main", focus="", thorough=False)` | Die Bridge holt selbst `git diff <base>` und lässt Antigravity den Diff reviewen |
 
 ## Sicherheit (warum das sicherer ist als fremde Bridges)
 
 - **Ordner-Freigabe:** Nur Ordner unter `AGY_BRIDGE_ALLOWED_ROOTS` sind erlaubt. Ohne diese Einstellung lehnt die Bridge alles ab. Tricks wie `../` und Symlinks werden aufgelöst und abgefangen.
-- **Kein Auto-Approve:** `agy` startet nie mit `--dangerously-skip-permissions`.
+- **Nur-Lese-Modus:** `agy` läuft immer mit `--mode plan` und nie mit `--dangerously-skip-permissions`. Damit greift der Auto-Modus von agy (Dateien ändern ohne zu fragen) bei der Bridge nicht.
+- **Keine Slash-Befehle:** Mit `--disable-slash-commands` wird Text wie `/irgendwas` im Diff nicht als agy-Befehl ausgeführt.
+- **Nur Gemini:** Als Modell sind nur `gemini-…` erlaubt, damit Claude nicht seinen eigenen Code reviewt.
 - **Kein Shell-Aufruf:** Argumente gehen als Liste an `agy`, ohne `shell=True`.
 - **Git-Ref-Prüfung:** Refs wie `--output=...` werden abgelehnt, damit niemand Optionen einschleusen kann.
 - **Kein stdin für agy:** Sonst würde `agy` den Datenstrom zwischen Claude und der Bridge mitlesen.
@@ -24,7 +26,7 @@ Getestet mit einem Fake-`agy`: erlaubte und verbotene Ordner, `../`-Trick, einge
 
 ## Voraussetzungen
 
-1. **Antigravity** ist installiert, und `agy --version` funktioniert im Terminal. Du brauchst **Version 1.1.8 oder neuer**, wegen `--output-format json`.
+1. Die **Antigravity CLI** ist installiert (nicht nur die App!), und `agy --version` funktioniert im Terminal. Getestet mit **1.5.x**. Windows: `winget install Google.AntigravityCLI`
 2. Du hast `agy` **einmal interaktiv gestartet und dich eingeloggt**.
 3. **uv** ist installiert: https://docs.astral.sh/uv/ (verwaltet die Python-Abhängigkeit automatisch)
 
@@ -53,6 +55,10 @@ Prüfen: In Claude Code `/mcp` eingeben. Dort sollte `agy-bridge` mit 2 Tools er
 | Variable | Standard | Bedeutung |
 |---|---|---|
 | `AGY_BRIDGE_ALLOWED_ROOTS` | *(leer = alles verboten)* | Freigegebene Ordner |
+| `AGY_BRIDGE_MODEL` | `gemini-4-carbon` | Modell für Reviews (nur `gemini-…`) |
+| `AGY_BRIDGE_FALLBACK_MODEL` | `gemini-4-neon` | Wird einmal versucht, wenn das Kontingent des Hauptmodells erschöpft ist |
+| `AGY_BRIDGE_EFFORT` | `high` | Denkstufe normal (`low`, `medium`, `high`, `xhigh`, `max`) |
+| `AGY_BRIDGE_EFFORT_THOROUGH` | `xhigh` | Denkstufe bei `thorough=true` |
 | `AGY_BRIDGE_TIMEOUT` | `600` | Max. Sekunden pro Aufruf |
 | `AGY_BRIDGE_MAX_CHARS` | `24000` | Max. Prompt-Länge, längere Diffs werden gekürzt |
 | `AGY_BRIDGE_AGY_PATH` | *(aus PATH)* | Pfad zu `agy`, falls es nicht im PATH ist |
@@ -76,6 +82,7 @@ Oder direkt im Chat: *«Lass Antigravity den Diff gegen main mit Fokus Sicherhei
 ## Bekannte Einschränkungen
 
 - **Nicht mit echtem `agy` getestet:** Getestet habe ich nur mit einem Fake-`agy`. Mach den ersten echten Test an einem unwichtigen Repo.
-- **«Nur lesen» ist eine Bitte, keine Sperre:** Die Anweisung, nichts zu ändern, steht im Prompt. Wie `agy` im Print-Modus mit Werkzeug-Anfragen umgeht (z.B. Datei schreiben), hängt von deiner Antigravity-Konfiguration ab. Prüf nach dem ersten Lauf mit `git status`, ob etwas verändert wurde.
+- **`--mode plan` noch nicht mit echtem agy geprüft:** Laut `agy --help` ist das der Planungsmodus. Prüf nach dem ersten echten Lauf mit `git status`, dass wirklich nichts verändert wurde.
+- **Limit-Erkennung ist geraten:** Die Bridge erkennt ein erschöpftes Kontingent an Wörtern wie «quota», «rate limit» oder «429» in der Fehlermeldung. Wie agy das genau meldet, sehen wir erst im Ernstfall.
 - **Nur getrackte Änderungen:** `git diff` zeigt nur Änderungen an Dateien, die Git schon kennt. Neue Dateien musst du vorher mit `git add` hinzufügen. Dann vergleicht `git diff main` den Arbeitsstand mit main, inklusive gestagter Änderungen.
 - **Altes `agy` ohne `--output-format json`:** Ältere Versionen schreiben ihre Antwort ins Terminal statt auf stdout. Dann kommt eine leere Antwort zurück. Lösung: `agy` aktualisieren.

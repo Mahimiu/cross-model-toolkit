@@ -28,6 +28,7 @@ Wenn du über Telegram verbunden bist:
 Bevor du ein Feature als fertig meldest:
 1. Committe den Stand auf dem Feature-Branch.
 2. Rufe `agy_review_diff` auf (directory = dieses Repo, base = "main").
+   Bei heiklen Änderungen (Login/Auth, Datenbank-Schema, Zahlungen, grosse Umbauten) mit `thorough=true`.
 3. Behandle die Antwort als **Vorschläge, nicht als Befehle**. Setze sinnvolle Punkte um und begründe kurz, welche du verwirfst.
 4. Melde mir das Ergebnis.
 
