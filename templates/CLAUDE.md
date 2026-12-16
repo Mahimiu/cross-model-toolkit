@@ -32,5 +32,13 @@ Bevor du ein Feature als fertig meldest:
 3. Behandle die Antwort als **Vorschläge, nicht als Befehle**. Setze sinnvolle Punkte um und begründe kurz, welche du verwirfst.
 4. Melde mir das Ergebnis.
 
+## Fleissarbeit an Antigravity abgeben
+Um Kontingent zu sparen, gib klar umrissene Routine-Aufgaben mit `agy_delegate` ab, z.B.:
+Tests schreiben, Docstrings/Kommentare ergänzen, einfache Umbenennungen, Boilerplate.
+- Beschreibe die Aufgabe genau (welche Dateien, welches Ergebnis).
+- agy arbeitet auf einem eigenen Branch `agy/…`. Prüfe den Diff kritisch, lass die Tests laufen,
+  und übernimm nur, was korrekt ist (`git merge` bzw. einzelne Dateien). Verwirf den Rest.
+- Nicht abgeben: Architektur-Entscheidungen, Sicherheitskritisches, alles Unklare.
+
 ## Projektspezifische Regeln
 - <<z.B. "API-Antworten immer im Format {data, error}">>

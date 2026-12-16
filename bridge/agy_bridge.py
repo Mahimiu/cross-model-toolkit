@@ -46,6 +46,12 @@ MAX_CHARS = int(os.environ.get("AGY_BRIDGE_MAX_CHARS", "24000"))     # max. Prom
 MODEL = os.environ.get("AGY_BRIDGE_MODEL", "gemini-4-carbon-high")
 MODEL_THOROUGH = os.environ.get("AGY_BRIDGE_MODEL_THOROUGH", "gemini-4-neon-xhigh")
 FALLBACK_MODEL = os.environ.get("AGY_BRIDGE_FALLBACK_MODEL", "gemini-4-neon-high")
+# agy_delegate: Fleissarbeit -> günstigeres Modell, längere Zeitgrenze
+DELEGATE_MODEL = os.environ.get("AGY_BRIDGE_DELEGATE_MODEL", "gemini-4-neon-high")
+DELEGATE_TIMEOUT = max(120, int(os.environ.get("AGY_BRIDGE_DELEGATE_TIMEOUT", "1200")))
+WORKTREE_DIR = Path(
+    os.environ.get("AGY_BRIDGE_WORKTREE_DIR", str(Path.home() / ".agy-bridge" / "worktrees"))
+).expanduser()
 ALLOWED_ROOTS = [
     Path(p).expanduser().resolve()
     for p in os.environ.get("AGY_BRIDGE_ALLOWED_ROOTS", "").split(os.pathsep)
@@ -93,7 +99,8 @@ def _log(entry: dict) -> None:
 
 def _check_config() -> None:
     for name, value in (("AGY_BRIDGE_MODEL", MODEL), ("AGY_BRIDGE_MODEL_THOROUGH", MODEL_THOROUGH),
-                        ("AGY_BRIDGE_FALLBACK_MODEL", FALLBACK_MODEL)):
+                        ("AGY_BRIDGE_FALLBACK_MODEL", FALLBACK_MODEL),
+                        ("AGY_BRIDGE_DELEGATE_MODEL", DELEGATE_MODEL)):
         if value and not MODEL_RE.match(value):
             raise ValueError(f"{name}={value!r} ist nicht erlaubt (nur Gemini-Modelle, z.B. gemini-4-carbon-high).")
 
@@ -155,15 +162,16 @@ def _plan_artifacts(conversation_id) -> str:
     return "".join(parts)
 
 
-def _call_agy(prompt: str, cwd: Path, model: str) -> tuple[int, str | None, str, str]:
+def _call_agy(prompt: str, cwd: Path, model: str, mode: str = "plan",
+              timeout: int = TIMEOUT) -> tuple[int, str | None, str, str]:
     """Ein einzelner agy-Aufruf. Gibt (returncode, response, extra_hinweis, stderr) zurück."""
     args = [
         AGY,
         "--print", prompt,
         "--output-format", "json",
-        "--mode", "plan",                       # Prinzip 2: nur lesen/planen
+        "--mode", mode,                         # Prinzip 2: "plan" = nur lesen (nur agy_delegate nutzt accept-edits)
         "--model", model,                       # Denkstufe steckt im Modellnamen
-        "--print-timeout", f"{TIMEOUT - 30}s",  # agy soll vor unserer harten Grenze aufhören
+        "--print-timeout", f"{timeout - 30}s",  # agy soll vor unserer harten Grenze aufhören
     ]
     popen_kwargs: dict = dict(
         cwd=str(cwd),
@@ -183,10 +191,10 @@ def _call_agy(prompt: str, cwd: Path, model: str) -> tuple[int, str | None, str,
 
     proc = subprocess.Popen(args, **popen_kwargs)  # Prinzip 4: Liste, kein shell=True
     try:
-        stdout, stderr = proc.communicate(timeout=TIMEOUT)
+        stdout, stderr = proc.communicate(timeout=timeout)
     except subprocess.TimeoutExpired:
         _kill_tree(proc)
-        raise RuntimeError(f"agy ({model}) hat nach {TIMEOUT}s nicht geantwortet und wurde beendet.")
+        raise RuntimeError(f"agy ({model}) hat nach {timeout}s nicht geantwortet und wurde beendet.")
 
     response, extra, rc = None, "", proc.returncode
     try:
@@ -198,7 +206,7 @@ def _call_agy(prompt: str, cwd: Path, model: str) -> tuple[int, str | None, str,
             rc = rc or 1  # agy meldet Misserfolg, auch wenn der Exit-Code 0 ist
             stderr = f"status={status}\n{stderr}"
         if data.get("finished_reason"):
-            extra = f"\n\n[Hinweis: agy hat vorzeitig aufgehört – {data['finished_reason']}]"
+            extra += f"\n\n[Hinweis: agy hat vorzeitig aufgehört – {data['finished_reason']}]"
     except (json.JSONDecodeError, AttributeError):
         response = stdout.strip() or None  # Fallback: Rohtext
     return rc, response, extra, stderr
@@ -217,7 +225,9 @@ def _git_state(cwd: Path) -> str | None:
     return r.stdout if r.returncode == 0 else None
 
 
-def _run_agy(prompt: str, cwd: Path, tool: str, thorough: bool = False) -> str:
+def _run_agy(prompt: str, cwd: Path, tool: str, thorough: bool = False, *, mode: str = "plan",
+             guard_dir: Path | None = None, models: list[str] | None = None,
+             timeout: int = TIMEOUT) -> str:
     if not AGY:
         raise RuntimeError("`agy` nicht gefunden. Ist die Antigravity CLI installiert und `agy` im PATH?")
     _check_config()
@@ -225,21 +235,23 @@ def _run_agy(prompt: str, cwd: Path, tool: str, thorough: bool = False) -> str:
     prompt = _truncate(prompt, MAX_CHARS)
     if prompt.lstrip().startswith("/"):
         prompt = "Anfrage: " + prompt  # nie mit Slash-Befehl beginnen (Prinzip 3)
-    before = _git_state(cwd)
-    primary = MODEL_THOROUGH if thorough else MODEL
-    models = [primary] + ([FALLBACK_MODEL] if FALLBACK_MODEL and FALLBACK_MODEL != primary else [])
+    guard_dir = guard_dir or cwd  # Wächter: dieser Ordner darf sich NICHT verändern
+    before = _git_state(guard_dir)
+    if models is None:
+        primary = MODEL_THOROUGH if thorough else MODEL
+        models = [primary] + ([FALLBACK_MODEL] if FALLBACK_MODEL and FALLBACK_MODEL != primary else [])
 
     for i, model in enumerate(models):
         started = time.monotonic()
-        rc, response, extra, stderr = _call_agy(prompt, cwd, model)
+        rc, response, extra, stderr = _call_agy(prompt, cwd, model, mode, timeout)
         _log({
-            "tool": tool, "cwd": str(cwd), "model": model, "thorough": thorough,
+            "tool": tool, "cwd": str(cwd), "model": model, "thorough": thorough, "mode": mode,
             "prompt_chars": len(prompt), "prompt_start": prompt[:120],
             "returncode": rc, "seconds": round(time.monotonic() - started, 1),
         })
-        after = _git_state(cwd)
+        after = _git_state(guard_dir)
         if before is not None and after != before:
-            _log({"tool": tool, "cwd": str(cwd), "WARNUNG": "Arbeitsverzeichnis wurde verändert"})
+            _log({"tool": tool, "cwd": str(guard_dir), "WARNUNG": "Arbeitsverzeichnis wurde verändert"})
             extra += ("\n\n⚠️ WARNUNG DER BRIDGE: Während dieses Aufrufs hat sich `git status` im Repo "
                       "verändert. agy hat möglicherweise Dateien geändert. Prüfe `git status` / `git diff`, "
                       "bevor du weiterarbeitest, und melde das dem Nutzer.")
@@ -363,6 +375,101 @@ def agy_review_text(file: str, focus: str = "", audience: str = "", thorough: bo
         + f"\n--- TEXT: {path.name} ---\n{text}\n--- ENDE TEXT ---"
     )
     return _run_agy(prompt, path.parent, "agy_review_text", thorough)
+
+
+def _git(args: list[str], cwd: Path, timeout: int = 120) -> subprocess.CompletedProcess:
+    git = shutil.which("git")
+    if not git:
+        raise RuntimeError("git nicht gefunden.")
+    return subprocess.run(
+        [git, *args], cwd=str(cwd), stdin=subprocess.DEVNULL, capture_output=True,
+        text=True, encoding="utf-8", errors="replace", timeout=timeout,
+    )
+
+
+@mcp.tool()
+def agy_delegate(directory: str, task: str, base: str = "HEAD", thorough: bool = False) -> str:
+    """Gibt eine klar umrissene Aufgabe (Fleissarbeit) an Antigravity ab, um Claude-Kontingent zu sparen:
+    z.B. Tests schreiben, Docstrings ergänzen, einfache Umbauten, erste Entwürfe.
+
+    Sicherheit: agy arbeitet NICHT in deinem Ordner, sondern in einer separaten Git-Kopie (Worktree)
+    auf einem neuen Branch `agy/…`. Dein Arbeitsordner bleibt unverändert. Das Ergebnis kommt als
+    Diff zurück – prüfe es und übernimm es nur, wenn es gut ist (z.B. `git merge <branch>`).
+
+    directory: absoluter Pfad zu einem Git-Repo (muss freigegeben sein)
+    task:      genaue Aufgabe inkl. welcher Dateien, z.B. "Schreibe pytest-Tests für calc.add in tests/test_calc.py"
+    base:      von welchem Stand aus gearbeitet wird (Standard: aktueller Commit HEAD).
+               Nicht committete Änderungen sind in der Kopie NICHT enthalten.
+    thorough:  true = stärkeres Modell für anspruchsvollere Aufgaben
+    """
+    repo_dir = _check_dir(directory)
+    top = _git(["rev-parse", "--show-toplevel"], repo_dir)
+    if top.returncode != 0:
+        raise ValueError(f"Kein Git-Repo: {repo_dir}. agy_delegate braucht Git (für die sichere Kopie).")
+    repo = _check_dir(top.stdout.strip())
+    if not REF_RE.match(base):
+        raise ValueError(f"Ungültiger Git-Ref: {base!r}")
+    base_sha = _git(["rev-parse", "--verify", f"{base}^{{commit}}"], repo)
+    if base_sha.returncode != 0:
+        raise ValueError(f"Git-Ref nicht gefunden: {base!r} (gibt es schon einen Commit?)")
+    base_sha = base_sha.stdout.strip()
+
+    dirty = bool(_git(["status", "--porcelain"], repo).stdout.strip())
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    slug = re.sub(r"[^a-z0-9]+", "-", task.lower())[:30].strip("-") or "aufgabe"
+    branch = f"agy/{slug}-{stamp}"
+    wt = WORKTREE_DIR / f"{re.sub(r'[^A-Za-z0-9._-]', '_', repo.name)}-{stamp}"
+    WORKTREE_DIR.mkdir(parents=True, exist_ok=True)
+
+    add = _git(["worktree", "add", "-b", branch, str(wt), base_sha], repo)
+    if add.returncode != 0:
+        raise RuntimeError(f"git worktree add fehlgeschlagen:\n{add.stderr.strip()}")
+
+    prompt = (
+        "Du arbeitest in einer separaten Kopie eines Git-Repos. Erledige genau diese Aufgabe:\n\n"
+        f"{task}\n\n"
+        "Regeln:\n"
+        "- Ändere nur Dateien in diesem Ordner und nur, was für die Aufgabe nötig ist.\n"
+        "- Keine Secrets/.env anfassen, nichts herunterladen, keine Pakete installieren, nichts löschen,\n"
+        "  was nicht zur Aufgabe gehört. Nicht committen – das übernimmt die Bridge.\n"
+        "- Erfinde keine APIs: Lies den vorhandenen Code, bevor du ihn verwendest.\n"
+        "- Antworte am Ende kurz: welche Dateien du geändert hast, was du NICHT testen konntest, offene Fragen."
+    )
+    models = [MODEL_THOROUGH] if thorough else [DELEGATE_MODEL]
+    if FALLBACK_MODEL and FALLBACK_MODEL not in models:
+        models.append(FALLBACK_MODEL)
+
+    keep_branch = False
+    try:
+        answer = _run_agy(prompt, wt, "agy_delegate", thorough, mode="accept-edits",
+                          guard_dir=repo, models=models, timeout=DELEGATE_TIMEOUT)
+        _git(["add", "-A"], wt)
+        _git(["-c", "user.name=Antigravity (agy)", "-c", "user.email=agy@localhost",
+                       "commit", "-q", "--no-verify", "-m", f"agy: {task[:72]}"], wt)
+        changed = _git(["rev-list", "--count", f"{base_sha}..{branch}"], repo).stdout.strip()
+        if changed in ("", "0"):
+            return answer + "\n\n---\n**Bridge:** agy hat in der Kopie keine Dateien geändert. Es bleibt kein Branch zurück."
+        keep_branch = True
+        stat = _git(["diff", "--stat", f"{base_sha}..{branch}"], repo).stdout.strip()
+        diff = _git(["diff", f"{base_sha}..{branch}"], repo).stdout
+    finally:
+        _git(["worktree", "remove", "--force", str(wt)], repo)
+        _git(["worktree", "prune"], repo)
+        if not keep_branch:  # erst nach dem Entfernen der Kopie löschbar
+            _git(["branch", "-D", branch], repo)
+
+    note = ("\n⚠️ Achtung: Dein Arbeitsordner hatte nicht committete Änderungen – die sind in agys Kopie "
+            "NICHT enthalten.\n" if dirty else "")
+    return (
+        f"{answer}\n\n---\n**Bridge:** agy hat auf dem Branch `{branch}` gearbeitet "
+        f"(dein Arbeitsordner ist unverändert).{note}\n"
+        f"```\n{stat}\n```\n"
+        "Nächste Schritte (Claude: prüfe den Diff kritisch, bevor du etwas übernimmst):\n"
+        f"- ansehen: `git diff {base_sha[:10]}..{branch}`\n"
+        f"- übernehmen: `git merge {branch}` (oder einzelne Dateien: `git checkout {branch} -- <datei>`)\n"
+        f"- verwerfen: `git branch -D {branch}`\n\n"
+        f"```diff\n{_truncate(diff, 15000)}\n```"
+    )
 
 
 if __name__ == "__main__":

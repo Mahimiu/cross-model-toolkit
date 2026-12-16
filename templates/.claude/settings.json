@@ -10,7 +10,9 @@
       "Bash(git checkout -b:*)",
       "Bash(git branch:*)",
       "mcp__agy-bridge__agy_ask",
-      "mcp__agy-bridge__agy_review_diff"
+      "mcp__agy-bridge__agy_review_diff",
+      "mcp__agy-bridge__agy_review_text",
+      "mcp__agy-bridge__agy_delegate"
     ],
     "deny": [
       "Bash(git push --force:*)",
