@@ -64,6 +64,14 @@ QUOTA_RE = re.compile(r"quota|rate.?limit|resource.?exhausted|\b429\b|usage limi
 
 IS_WINDOWS = os.name == "nt"
 
+# Im Plan-Modus legt agy seine Ausarbeitung als Datei ab statt sie in "response" zu schreiben:
+#   ~/.gemini/antigravity-cli/brain/<conversation_id>/implementation_plan.md
+AGY_BRAIN_DIR = Path(
+    os.environ.get("AGY_BRIDGE_BRAIN_DIR", str(Path.home() / ".gemini" / "antigravity-cli" / "brain"))
+).expanduser()
+UUID_RE = re.compile(r"^[0-9a-fA-F-]{8,64}$")
+MAX_PLAN_CHARS = 30000
+
 READ_ONLY_NOTE = (
     "WICHTIG: Ändere KEINE Dateien und führe KEINE Befehle aus, die etwas verändern. "
     "Antworte nur mit Text."
@@ -128,6 +136,25 @@ def _kill_tree(proc: subprocess.Popen) -> None:
         pass
 
 
+def _plan_artifacts(conversation_id) -> str:
+    """Liest Markdown-Dateien, die agy im Plan-Modus für diese Unterhaltung abgelegt hat."""
+    if not isinstance(conversation_id, str) or not UUID_RE.match(conversation_id):
+        return ""  # nur echte IDs – verhindert Pfade wie ../../
+    folder = AGY_BRAIN_DIR / conversation_id
+    if not folder.is_dir():
+        return ""
+    parts = []
+    for f in sorted(folder.glob("*.md")):  # nur direkt im Ordner, nicht .system_generated/
+        try:
+            text = f.read_text(encoding="utf-8", errors="replace").strip()
+        except OSError:
+            continue
+        if text:
+            parts.append(f"\n\n---\n**Inhalt von `{f.name}` (von agy im Plan-Modus erstellt):**\n\n"
+                         + _truncate(text, MAX_PLAN_CHARS))
+    return "".join(parts)
+
+
 def _call_agy(prompt: str, cwd: Path, model: str) -> tuple[int, str | None, str, str]:
     """Ein einzelner agy-Aufruf. Gibt (returncode, response, extra_hinweis, stderr) zurück."""
     args = [
@@ -165,6 +192,7 @@ def _call_agy(prompt: str, cwd: Path, model: str) -> tuple[int, str | None, str,
     try:
         data = json.loads(stdout)
         response = data.get("response")
+        extra += _plan_artifacts(data.get("conversation_id"))
         status = data.get("status")
         if status and status != "SUCCESS":
             rc = rc or 1  # agy meldet Misserfolg, auch wenn der Exit-Code 0 ist
