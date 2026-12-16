@@ -13,7 +13,8 @@ Eine einzige Python-Datei (`agy_bridge.py`, ca. 230 Zeilen). Über sie kann Clau
 
 - **Ordner-Freigabe:** Nur Ordner unter `AGY_BRIDGE_ALLOWED_ROOTS` sind erlaubt. Ohne diese Einstellung lehnt die Bridge alles ab. Tricks wie `../` und Symlinks werden aufgelöst und abgefangen.
 - **Nur-Lese-Modus:** `agy` läuft immer mit `--mode plan` und nie mit `--dangerously-skip-permissions`. Damit greift der Auto-Modus von agy (Dateien ändern ohne zu fragen) bei der Bridge nicht.
-- **Keine Slash-Befehle:** Mit `--disable-slash-commands` wird Text wie `/irgendwas` im Diff nicht als agy-Befehl ausgeführt.
+- **Kein Slash-Befehl am Anfang:** Der Prompt beginnt immer mit festem Text. `--disable-slash-commands` wird bewusst nicht verwendet, weil es laut agy `--mode plan` wirkungslos macht.
+- **Wächter:** Vor und nach jedem Aufruf vergleicht die Bridge `git status`. Hat sich etwas verändert, steht eine deutliche Warnung in der Antwort.
 - **Nur Gemini:** Als Modell sind nur `gemini-…` erlaubt, damit Claude nicht seinen eigenen Code reviewt.
 - **Kein Shell-Aufruf:** Argumente gehen als Liste an `agy`, ohne `shell=True`.
 - **Git-Ref-Prüfung:** Refs wie `--output=...` werden abgelehnt, damit niemand Optionen einschleusen kann.

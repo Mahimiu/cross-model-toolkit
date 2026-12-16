@@ -12,7 +12,11 @@ Sicherheitsprinzipien
   1. Nur Ordner unter AGY_BRIDGE_ALLOWED_ROOTS sind erlaubt (ohne Einstellung: alles verboten).
   2. agy läuft IMMER mit --mode plan (nur lesen/planen, keine Änderungen) und
      NIE mit --dangerously-skip-permissions.
-  3. --disable-slash-commands: Text wie "/irgendwas" im Diff wird nicht als Befehl ausgeführt.
+  3. Der Prompt beginnt immer mit festem Text, nie mit "/" (keine Slash-Befehle von aussen).
+     Hinweis: --disable-slash-commands wird bewusst NICHT verwendet – laut agy macht es
+     --mode plan wirkungslos ("--mode plan has no effect while slash command expansion is disabled").
+  3b. Wächter: Vor und nach jedem Aufruf wird `git status` verglichen. Hat agy trotzdem
+     etwas verändert, steht eine deutliche Warnung in der Antwort.
   4. Kein shell=True – Argumente gehen als Liste an agy, keine Shell-Injection möglich.
   5. agy bekommt kein stdin (sonst würde es den MCP-Datenstrom von Claude "stehlen").
   6. Harte Zeitgrenze; bei Timeout wird der ganze Prozessbaum beendet.
@@ -131,7 +135,6 @@ def _call_agy(prompt: str, cwd: Path, model: str) -> tuple[int, str | None, str,
         "--print", prompt,
         "--output-format", "json",
         "--mode", "plan",                       # Prinzip 2: nur lesen/planen
-        "--disable-slash-commands",             # Prinzip 3
         "--model", model,                       # Denkstufe steckt im Modellnamen
         "--print-timeout", f"{TIMEOUT - 30}s",  # agy soll vor unserer harten Grenze aufhören
     ]
@@ -158,15 +161,32 @@ def _call_agy(prompt: str, cwd: Path, model: str) -> tuple[int, str | None, str,
         _kill_tree(proc)
         raise RuntimeError(f"agy ({model}) hat nach {TIMEOUT}s nicht geantwortet und wurde beendet.")
 
-    response, extra = None, ""
+    response, extra, rc = None, "", proc.returncode
     try:
         data = json.loads(stdout)
         response = data.get("response")
+        status = data.get("status")
+        if status and status != "SUCCESS":
+            rc = rc or 1  # agy meldet Misserfolg, auch wenn der Exit-Code 0 ist
+            stderr = f"status={status}\n{stderr}"
         if data.get("finished_reason"):
             extra = f"\n\n[Hinweis: agy hat vorzeitig aufgehört – {data['finished_reason']}]"
     except (json.JSONDecodeError, AttributeError):
         response = stdout.strip() or None  # Fallback: Rohtext
-    return proc.returncode, response, extra, stderr
+    return rc, response, extra, stderr
+
+
+def _git_state(cwd: Path) -> str | None:
+    """Fingerabdruck des Arbeitsverzeichnisses (None, wenn kein Git-Repo)."""
+    git = shutil.which("git")
+    if not git:
+        return None
+    r = subprocess.run(
+        [git, "status", "--porcelain=v1", "--untracked-files=all"],
+        cwd=str(cwd), stdin=subprocess.DEVNULL, capture_output=True,
+        text=True, encoding="utf-8", errors="replace", timeout=60,
+    )
+    return r.stdout if r.returncode == 0 else None
 
 
 def _run_agy(prompt: str, cwd: Path, tool: str, thorough: bool = False) -> str:
@@ -175,6 +195,9 @@ def _run_agy(prompt: str, cwd: Path, tool: str, thorough: bool = False) -> str:
     _check_config()
 
     prompt = _truncate(prompt, MAX_CHARS)
+    if prompt.lstrip().startswith("/"):
+        prompt = "Anfrage: " + prompt  # nie mit Slash-Befehl beginnen (Prinzip 3)
+    before = _git_state(cwd)
     primary = MODEL_THOROUGH if thorough else MODEL
     models = [primary] + ([FALLBACK_MODEL] if FALLBACK_MODEL and FALLBACK_MODEL != primary else [])
 
@@ -186,6 +209,13 @@ def _run_agy(prompt: str, cwd: Path, tool: str, thorough: bool = False) -> str:
             "prompt_chars": len(prompt), "prompt_start": prompt[:120],
             "returncode": rc, "seconds": round(time.monotonic() - started, 1),
         })
+        after = _git_state(cwd)
+        if before is not None and after != before:
+            _log({"tool": tool, "cwd": str(cwd), "WARNUNG": "Arbeitsverzeichnis wurde verändert"})
+            extra += ("\n\n⚠️ WARNUNG DER BRIDGE: Während dieses Aufrufs hat sich `git status` im Repo "
+                      "verändert. agy hat möglicherweise Dateien geändert. Prüfe `git status` / `git diff`, "
+                      "bevor du weiterarbeitest, und melde das dem Nutzer.")
+            before = after
         if rc == 0 and response:
             used = f"[Antwort von {model}]\n\n"
             if i > 0:
