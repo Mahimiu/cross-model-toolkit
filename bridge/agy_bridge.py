@@ -38,10 +38,10 @@ from mcp.server.fastmcp import FastMCP
 AGY = os.environ.get("AGY_BRIDGE_AGY_PATH") or shutil.which("agy")
 TIMEOUT = max(60, int(os.environ.get("AGY_BRIDGE_TIMEOUT", "600")))  # Sekunden
 MAX_CHARS = int(os.environ.get("AGY_BRIDGE_MAX_CHARS", "24000"))     # max. Prompt-Länge
-MODEL = os.environ.get("AGY_BRIDGE_MODEL", "gemini-4-carbon")
-FALLBACK_MODEL = os.environ.get("AGY_BRIDGE_FALLBACK_MODEL", "gemini-4-neon")
-EFFORT = os.environ.get("AGY_BRIDGE_EFFORT", "high")
-EFFORT_THOROUGH = os.environ.get("AGY_BRIDGE_EFFORT_THOROUGH", "xhigh")
+# Modellnamen wie `agy models` sie anzeigt – die Denkstufe steckt im Namen (…-high, …-xhigh).
+MODEL = os.environ.get("AGY_BRIDGE_MODEL", "gemini-4-carbon-high")
+MODEL_THOROUGH = os.environ.get("AGY_BRIDGE_MODEL_THOROUGH", "gemini-4-neon-xhigh")
+FALLBACK_MODEL = os.environ.get("AGY_BRIDGE_FALLBACK_MODEL", "gemini-4-neon-high")
 ALLOWED_ROOTS = [
     Path(p).expanduser().resolve()
     for p in os.environ.get("AGY_BRIDGE_ALLOWED_ROOTS", "").split(os.pathsep)
@@ -55,7 +55,6 @@ LOG_FILE = Path(
 # (sonst könnte jemand Optionen wie --output=... einschleusen).
 REF_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/~^-]{0,99}$")
 MODEL_RE = re.compile(r"^gemini-[a-z0-9.-]{1,60}$")       # Prinzip 7
-EFFORTS = {"none", "low", "medium", "high", "xhigh", "max"}
 # Woran wir erkennen, dass das Kontingent/Limit erreicht ist -> einmal mit Reserve-Modell
 QUOTA_RE = re.compile(r"quota|rate.?limit|resource.?exhausted|\b429\b|usage limit", re.I)
 
@@ -81,12 +80,10 @@ def _log(entry: dict) -> None:
 
 
 def _check_config() -> None:
-    for name, value in (("AGY_BRIDGE_MODEL", MODEL), ("AGY_BRIDGE_FALLBACK_MODEL", FALLBACK_MODEL)):
+    for name, value in (("AGY_BRIDGE_MODEL", MODEL), ("AGY_BRIDGE_MODEL_THOROUGH", MODEL_THOROUGH),
+                        ("AGY_BRIDGE_FALLBACK_MODEL", FALLBACK_MODEL)):
         if value and not MODEL_RE.match(value):
-            raise ValueError(f"{name}={value!r} ist nicht erlaubt (nur Gemini-Modelle, z.B. gemini-4-carbon).")
-    for name, value in (("AGY_BRIDGE_EFFORT", EFFORT), ("AGY_BRIDGE_EFFORT_THOROUGH", EFFORT_THOROUGH)):
-        if value not in EFFORTS:
-            raise ValueError(f"{name}={value!r} ungültig, erlaubt: {sorted(EFFORTS)}")
+            raise ValueError(f"{name}={value!r} ist nicht erlaubt (nur Gemini-Modelle, z.B. gemini-4-carbon-high).")
 
 
 def _check_dir(directory: str) -> Path:
@@ -127,7 +124,7 @@ def _kill_tree(proc: subprocess.Popen) -> None:
         pass
 
 
-def _call_agy(prompt: str, cwd: Path, model: str, effort: str) -> tuple[int, str | None, str, str]:
+def _call_agy(prompt: str, cwd: Path, model: str) -> tuple[int, str | None, str, str]:
     """Ein einzelner agy-Aufruf. Gibt (returncode, response, extra_hinweis, stderr) zurück."""
     args = [
         AGY,
@@ -135,8 +132,7 @@ def _call_agy(prompt: str, cwd: Path, model: str, effort: str) -> tuple[int, str
         "--output-format", "json",
         "--mode", "plan",                       # Prinzip 2: nur lesen/planen
         "--disable-slash-commands",             # Prinzip 3
-        "--model", model,
-        "--effort", effort,
+        "--model", model,                       # Denkstufe steckt im Modellnamen
         "--print-timeout", f"{TIMEOUT - 30}s",  # agy soll vor unserer harten Grenze aufhören
     ]
     popen_kwargs: dict = dict(
@@ -179,21 +175,21 @@ def _run_agy(prompt: str, cwd: Path, tool: str, thorough: bool = False) -> str:
     _check_config()
 
     prompt = _truncate(prompt, MAX_CHARS)
-    effort = EFFORT_THOROUGH if thorough else EFFORT
-    models = [MODEL] + ([FALLBACK_MODEL] if FALLBACK_MODEL and FALLBACK_MODEL != MODEL else [])
+    primary = MODEL_THOROUGH if thorough else MODEL
+    models = [primary] + ([FALLBACK_MODEL] if FALLBACK_MODEL and FALLBACK_MODEL != primary else [])
 
     for i, model in enumerate(models):
         started = time.monotonic()
-        rc, response, extra, stderr = _call_agy(prompt, cwd, model, effort)
+        rc, response, extra, stderr = _call_agy(prompt, cwd, model)
         _log({
-            "tool": tool, "cwd": str(cwd), "model": model, "effort": effort,
+            "tool": tool, "cwd": str(cwd), "model": model, "thorough": thorough,
             "prompt_chars": len(prompt), "prompt_start": prompt[:120],
             "returncode": rc, "seconds": round(time.monotonic() - started, 1),
         })
         if rc == 0 and response:
-            used = f"[Review durch {model}, effort={effort}]\n\n"
+            used = f"[Antwort von {model}]\n\n"
             if i > 0:
-                used = f"[Review durch Reserve-Modell {model} – {models[0]} war nicht verfügbar]\n\n"
+                used = f"[Antwort von Reserve-Modell {model} – {models[0]} war nicht verfügbar]\n\n"
             return used + response + extra
 
         # Kontingent erschöpft? Dann (einmal) mit dem Reserve-Modell versuchen.

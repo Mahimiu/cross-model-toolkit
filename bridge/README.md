@@ -55,10 +55,9 @@ Prüfen: In Claude Code `/mcp` eingeben. Dort sollte `agy-bridge` mit 2 Tools er
 | Variable | Standard | Bedeutung |
 |---|---|---|
 | `AGY_BRIDGE_ALLOWED_ROOTS` | *(leer = alles verboten)* | Freigegebene Ordner |
-| `AGY_BRIDGE_MODEL` | `gemini-4-carbon` | Modell für Reviews (nur `gemini-…`) |
-| `AGY_BRIDGE_FALLBACK_MODEL` | `gemini-4-neon` | Wird einmal versucht, wenn das Kontingent des Hauptmodells erschöpft ist |
-| `AGY_BRIDGE_EFFORT` | `high` | Denkstufe normal (`low`, `medium`, `high`, `xhigh`, `max`) |
-| `AGY_BRIDGE_EFFORT_THOROUGH` | `xhigh` | Denkstufe bei `thorough=true` |
+| `AGY_BRIDGE_MODEL` | `gemini-4-carbon-high` | Modell für normale Reviews (Namen aus `agy models`, nur `gemini-…`) |
+| `AGY_BRIDGE_MODEL_THOROUGH` | `gemini-4-neon-xhigh` | Modell bei `thorough=true` (tiefste Denkstufe) |
+| `AGY_BRIDGE_FALLBACK_MODEL` | `gemini-4-neon-high` | Wird einmal versucht, wenn das Kontingent des Hauptmodells erschöpft ist |
 | `AGY_BRIDGE_TIMEOUT` | `600` | Max. Sekunden pro Aufruf |
 | `AGY_BRIDGE_MAX_CHARS` | `24000` | Max. Prompt-Länge, längere Diffs werden gekürzt |
 | `AGY_BRIDGE_AGY_PATH` | *(aus PATH)* | Pfad zu `agy`, falls es nicht im PATH ist |
