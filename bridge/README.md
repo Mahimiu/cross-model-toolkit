@@ -59,7 +59,7 @@ Prüfen: In Claude Code `/mcp` eingeben. Dort sollte `agy-bridge` mit 2 Tools er
 |---|---|---|
 | `AGY_BRIDGE_ALLOWED_ROOTS` | *(leer = alles verboten)* | Freigegebene Ordner |
 | `AGY_BRIDGE_MODEL` | `gemini-4-carbon-high` | Modell für normale Reviews (Namen aus `agy models`, nur `gemini-…`) |
-| `AGY_BRIDGE_MODEL_THOROUGH` | `gemini-4-neon-xhigh` | Modell bei `thorough=true` (tiefste Denkstufe) |
+| `AGY_BRIDGE_MODEL_THOROUGH` | `gemini-4-carbon-high` | Modell bei `thorough=true` (Reviews und anspruchsvolle Delegationen) |
 | `AGY_BRIDGE_FALLBACK_MODEL` | `gemini-4-neon-high` | Wird einmal versucht, wenn das Kontingent des Hauptmodells erschöpft ist |
 | `AGY_BRIDGE_DELEGATE_MODEL` | `gemini-4-neon-high` | Modell für `agy_delegate` (Fleissarbeit, schont Kontingent) |
 | `AGY_BRIDGE_DELEGATE_TIMEOUT` | `1200` | Max. Sekunden für `agy_delegate` |

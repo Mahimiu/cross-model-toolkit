@@ -44,7 +44,7 @@ TIMEOUT = max(60, int(os.environ.get("AGY_BRIDGE_TIMEOUT", "600")))  # Sekunden
 MAX_CHARS = int(os.environ.get("AGY_BRIDGE_MAX_CHARS", "24000"))     # max. Prompt-Länge
 # Modellnamen wie `agy models` sie anzeigt – die Denkstufe steckt im Namen (…-high, …-xhigh).
 MODEL = os.environ.get("AGY_BRIDGE_MODEL", "gemini-4-carbon-high")
-MODEL_THOROUGH = os.environ.get("AGY_BRIDGE_MODEL_THOROUGH", "gemini-4-neon-xhigh")
+MODEL_THOROUGH = os.environ.get("AGY_BRIDGE_MODEL_THOROUGH", "gemini-4-carbon-high")
 FALLBACK_MODEL = os.environ.get("AGY_BRIDGE_FALLBACK_MODEL", "gemini-4-neon-high")
 # agy_delegate: Fleissarbeit -> günstigeres Modell, längere Zeitgrenze
 DELEGATE_MODEL = os.environ.get("AGY_BRIDGE_DELEGATE_MODEL", "gemini-4-neon-high")
