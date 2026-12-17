@@ -3,6 +3,7 @@
 # agy wird über die Bridge automatisch genutzt (nichts extra starten).
 #
 #   ./scripts/start-hub.sh        # starten (oder wieder öffnen)
+#   ./scripts/start-hub.sh -n     # Claude neu starten (frischer Chat, aktuelle Regeln)
 #   ./scripts/start-hub.sh -d     # starten, aber nicht reingehen
 #
 # Anpassen in ~/.config/cross-model/config:

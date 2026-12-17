@@ -79,7 +79,7 @@ tmux ls                                      # alle laufenden Projekte
 ## Wichtige Regeln
 
 - **Ein Telegram-Bot pro laufender Session.** Ein Bot kann nur von einer Session gleichzeitig abgefragt werden. `start-project.sh … -t` erkennt eine andere Telegram-Session (auch von Hand gestartete) und beendet sie nach Rückfrage, damit der Bot zum neuen Projekt wechselt.
-- **Hub-Kurzbefehl:** `echo 'alias hub="$HOME/cross-model-toolkit/scripts/start-hub.sh"' >> ~/.zshrc`, danach einfach `hub`. Legt beim ersten Start `~/Documents/CLAUDE.md` mit Regeln an (Projekt-Präfix, Downloads nur lesen, Bachelorarbeit nur lesen).
+- **Hub-Kurzbefehl:** `echo 'alias hub="$HOME/cross-model-toolkit/scripts/start-hub.sh"' >> ~/.zshrc`, danach einfach `hub` (läuft Claude nicht mehr, wird es automatisch neu gestartet; `hub -n` = frischer Chat). Legt beim ersten Start `~/Documents/CLAUDE.md` mit Regeln an (Projekt-Präfix, Downloads nur lesen, Bachelorarbeit nur lesen).
 - **Kurzbefehl:** `echo 'alias cm="$HOME/cross-model-toolkit/scripts/start-project.sh"' >> ~/.zshrc`, danach z.B. `cm . -t` im Projektordner.
 - **Kein `--dangerously-skip-permissions`** auf dem eigenen PC. Erlaubt wird gezielt über `.claude/settings.json`.
 - **Nie direkt auf `main`.** Claude arbeitet auf Feature-Branches, und du mergst nach dem Review.

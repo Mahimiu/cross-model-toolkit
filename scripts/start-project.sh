@@ -20,14 +20,15 @@
 # werden. Starte -t also nur für ein Projekt gleichzeitig (oder leg pro Projekt einen Bot an).
 set -euo pipefail
 
-usage() { echo "Benutzung: $(basename "$0") <projektname|pfad> [-t] [-d] [-a <zusatzordner>]..."; exit 1; }
+usage() { echo "Benutzung: $(basename "$0") <projektname|pfad> [-t] [-d] [-n] [-a <zusatzordner>]..."; exit 1; }
 [ $# -ge 1 ] || usage
 NAME="$1"; shift
-TELEGRAM=false; DETACH=false; ADD_DIRS=()
+TELEGRAM=false; DETACH=false; NEW=false; ADD_DIRS=()
 while [ $# -gt 0 ]; do
   case "$1" in
     -t|--telegram) TELEGRAM=true ;;
     -d|--detach)   DETACH=true ;;
+    -n|--neu|--new) NEW=true ;;     # Claude neu starten (frischer Chat, neue Regeln)
     -a|--add-dir)
       [ $# -ge 2 ] || usage
       [ -d "$2" ] || { echo "Zusatzordner nicht gefunden: $2"; exit 1; }
@@ -82,8 +83,17 @@ attach_session() {
   fi
 }
 
-# Läuft die Session schon? Dann nur wieder rein.
-if tmux has-session -t "=$SESSION" 2>/dev/null; then
+# Läuft in der Session (linker Bereich) noch Claude?
+claude_running() {
+  local pid
+  pid="$(tmux list-panes -t "=$SESSION:agent" -F '#{pane_index} #{pane_pid}' 2>/dev/null | awk '$1==0{print $2}')"
+  [ -n "$pid" ] && pgrep -P "$pid" -f 'claude' >/dev/null 2>&1
+}
+
+EXISTS=false
+tmux has-session -t "=$SESSION" 2>/dev/null && EXISTS=true
+
+if $EXISTS && ! $NEW && claude_running; then
   echo "Session '$SESSION' läuft bereits – verbinde."
   attach_session; exit 0
 fi
@@ -123,6 +133,21 @@ if $TELEGRAM && command -v caffeinate >/dev/null 2>&1; then
 fi
 
 mkdir -p "$(dirname "$LOG")"; touch "$LOG"
+
+# Session existiert schon: nur Claude (neu) starten, Layout und Log bleiben
+if $EXISTS; then
+  if claude_running; then
+    echo "Beende das laufende Claude in '$SESSION' (frischer Chat mit den aktuellen Regeln) …"
+    tmux send-keys -t "=$SESSION:agent.0" C-c
+    sleep 1; tmux send-keys -t "=$SESSION:agent.0" C-c
+    for _ in 1 2 3 4 5 6 7 8 9 10; do claude_running || break; sleep 1; done
+    if claude_running; then echo "Claude reagiert nicht. Beende es von Hand mit /exit und starte nochmals."; exit 1; fi
+  fi
+  tmux send-keys -t "=$SESSION:agent.0" "cd $(printf '%q' "$DIR") && $CLAUDE_CMD" C-m
+  echo "Claude in '$SESSION' neu gestartet $($TELEGRAM && echo '(mit Telegram)')"
+  echo "Alten Chat fortsetzen: in Claude /resume eingeben. Rausgehen: Ctrl+B, dann D"
+  attach_session; exit 0
+fi
 
 # Session aufbauen: links Claude, rechts (schmal) das Bridge-Log
 tmux new-session -d -s "$SESSION" -c "$DIR" -n agent
