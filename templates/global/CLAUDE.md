@@ -52,5 +52,9 @@ im Code/Commit als offene Entscheidung und arbeite weiter.
 Am Ende kurz zusammenfassen (max. ein paar Zeilen): übernommen / verworfen (mit Grund) / offene Fragen an mich.
 
 ### Immer gilt
+- **KI-Deklaration bei Uni-Arbeiten** (ZHAW: jedes benutzte KI-Tool muss deklariert werden): Wenn du an einer
+  Uni-Arbeit arbeitest, führe im Projekt eine Datei `KI-Nutzung.md` (falls es keine gibt, lege sie an, bei
+  Reports z.B. in `Report/`). Trag jede Nutzung ein: Datum, Tool + Modell (auch Antigravity/Gemini mit Modellname),
+  Zweck, betroffener Teil, und ob das Tool Text geschrieben oder nur geprüft hat.
 - Fällt die Bridge aus oder ist das Kontingent erschöpft: einfach ohne Antigravity weiterarbeiten und es
   mir sagen.
