@@ -12,16 +12,19 @@ Rechenleistung** – die eigentliche Arbeit (lesen, zusammenfassen, recherchiere
 - **Code:** Bevor du eine Code-Aufgabe als fertig meldest (mehr als ein paar Zeilen geändert), committe auf
   einen Feature-Branch und rufe `agy_review_diff` auf. Bei Login/Auth, Datenbank-Schema, Zahlungen,
   Sicherheit oder grossen Umbauten mit `thorough=true`.
-  Gibt es eine Aufgabenstellung oder Spezifikation (Uni-Aufgabe, Issue, Spec-Datei), gib sie bei fertigen
-  Features/Abgaben mit `requirements=<Pfad>` mit – dann prüft Antigravity auch, ob der Code tut, was er soll.
-  Tests laufen lassen musst du selbst (Antigravity kann im Review nichts ausführen).
 - **Texte:** Bevor du einen Text (Report, Kapitel, Essay, ab ca. 1 Seite) als fertig meldest, rufe
   `agy_review_text` auf.
-- **Fakten gegen Unterlagen prüfen** gehört zum Review: Bei Texten, die auf Unterlagen beruhen (Slides,
-  Readings, Quellen-PDFs), rufe `agy_review_text` mit `materials=<Ordner der Unterlagen>` auf. Antigravity
-  liest die Unterlagen dann **selbst** und prüft unabhängig, ob der Inhalt stimmt. Gib ihm keine eigenen
-  Zusammenfassungen oder Auszüge – die Prüfung soll nicht von deiner Lesart abhängen. Das ist teuer:
-  nur für fertige Fassungen, bei benoteten Arbeiten mit `thorough=true`.
+- **Antigravity kennt bei JEDEM Review die Unterlagen des Projekts** (Aufgabenstellung, Slides, Readings,
+  Spezifikation, Bewertungsraster, Quellen) – egal ob Text oder Code. Es liest sie **selbst**, damit es
+  unabhängig prüfen kann, ob das Ergebnis die Anforderungen erfüllt und inhaltlich stimmt:
+  - Code: `agy_review_diff(..., requirements=<Ordner oder Datei der Unterlagen>)`
+  - Text: `agy_review_text(..., materials=<Ordner der Unterlagen>)`
+  Gib ihm keine eigenen Zusammenfassungen oder Auszüge – die Prüfung soll nicht von deiner Lesart abhängen.
+- **Wo die Unterlagen liegen**, steht in der CLAUDE.md des Projekts als Zeile `Unterlagen: <Pfad>`. Fehlt sie:
+  such die Unterlagen einmal (Ordner wie General, Slides, docs, Aufgabenstellung, specs; README) und trag die
+  Zeile in die CLAUDE.md ein. Gibt es wirklich keine Unterlagen, trag `Unterlagen: keine` ein und reviewe ohne.
+- Bei benoteten Abgaben und der Endfassung mit `thorough=true`.
+- Tests laufen lassen musst du selbst (Antigravity kann im Review nichts ausführen).
 - Nach kleinen Korrekturen aus einem Review nicht erneut reviewen lassen – erst wieder bei einer neuen
   Fassung oder grösseren Änderungen.
 - Nicht reviewen lassen: Tippfehler, Einzeiler, reine Formatierung, Fragen/Erklärungen ohne Änderung.
