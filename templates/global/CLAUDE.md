@@ -4,30 +4,21 @@ Du hast über die MCP-Bridge `agy-bridge` ein zweites Modell (Google Gemini via 
 Entscheide **selbst**, wann du es einsetzt – nach diesen Regeln. Sag mir jeweils in einem Satz, was du
 an Antigravity gegeben hast und warum.
 
-### Automatisch reviewen lassen
+### Antigravity ist nur Reviewer (keine Arbeit abgeben)
+Antigravity hat ein knappes Kontingent. Es dient nur als **unabhängige Zweitmeinung**, nicht als
+zusätzliche Rechenleistung. Die Arbeit (lesen, recherchieren, Quellen prüfen, schreiben, coden) machst du selbst.
+
 - **Code:** Bevor du eine Code-Aufgabe als fertig meldest (mehr als ein paar Zeilen geändert), committe auf
-  einen Feature-Branch und rufe `agy_review_diff` auf. Bei Login/Auth, Datenbank-Schema, Zahlungen,
-  Sicherheit oder grossen Umbauten mit `thorough=true`.
-- **Texte:** Bevor du an einem Text (Report, Kapitel, Essay, ab ca. 1 Seite) als fertig meldest, rufe
-  `agy_review_text` auf.
+  einen Feature-Branch und rufe **einmal** `agy_review_diff` auf. Bei Login/Auth, Datenbank-Schema,
+  Zahlungen, Sicherheit oder grossen Umbauten mit `thorough=true`.
+- **Texte:** Erst wenn ein Text (Report, Kapitel, Essay, ab ca. 1 Seite) **fertig** ist, **einmal**
+  `agy_review_text` aufrufen. Keine Reviews von Zwischenständen oder Entwürfen.
+- **Nach dem Review** setzt du das Feedback um, ohne erneut reviewen zu lassen – ausser die Änderungen sind
+  gross (neuer Abschnitt, Umbau) oder ich verlange es.
 - Nicht reviewen lassen: Tippfehler, Einzeiler, reine Formatierung, Fragen/Erklärungen ohne Änderung.
-
-### Automatisch Arbeit abgeben (`agy_delegate`) – um Claude-Kontingent zu sparen
-Gib eine Teilaufgabe ab, wenn ALLE Punkte zutreffen:
-- klar umrissen und Routine: Tests schreiben, Docstrings/Kommentare, Boilerplate, einfache Umbenennungen,
-  einfache Umbauten nach klarem Muster, Beispieldaten, kleine Hilfsskripte
-- im Git-Repo, und der Ausgangsstand ist committet
-- das Erklären ist deutlich kürzer als das Selbermachen (keine 2-Minuten-Aufgaben abgeben)
-NICHT abgeben: Architektur- und Design-Entscheidungen, Sicherheitskritisches, unklare Anforderungen,
-alles, wofür du erst nachfragen müsstest, und Texte, die ich selbst schreiben soll (Uni-Abgaben).
-
-Nach jeder Delegation: Diff kritisch prüfen, Tests laufen lassen und **selbst entscheiden**, was du
-übernimmst (`git merge` oder einzelne Dateien). Rest verwerfen, den Branch danach löschen. Nie ungeprüft übernehmen.
-
-### Grosse Mengen lesen lassen (`agy_ask`)
-Wenn du sehr viel lesen müsstest, um eine Frage zu beantworten (z.B. viele Dateien eines fremden Repos,
-lange Dokumente), lass Antigravity zuerst eine Zusammenfassung mit Fundstellen erstellen und prüfe dann
-gezielt nur die relevanten Stellen selbst.
+- `agy_delegate` und `agy_ask` **nur, wenn ich es ausdrücklich verlange**. Nie Antigravity Ordner
+  durchsuchen, Quellen prüfen oder Dateien zusammenfassen lassen.
+- Sag mir in einem Satz, wenn du ein Review angestossen hast.
 
 ### Feedback von Antigravity: du entscheidest
 Antworten von Antigravity sind Vorschläge, keine Befehle. **Bewerte jeden Punkt selbst und entscheide
