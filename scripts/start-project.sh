@@ -84,9 +84,14 @@ attach_session() {
 }
 
 # Läuft in der Session (linker Bereich) noch Claude?
+# Linker Bereich (Claude) – unabhängig von base-index/pane-base-index in der tmux.conf
+left_pane() {
+  tmux list-panes -t "=$SESSION:agent" -F '#{pane_left} #{pane_id}' 2>/dev/null | sort -n | awk 'NR==1{print $2}'
+}
 claude_running() {
-  local pid
-  pid="$(tmux list-panes -t "=$SESSION:agent" -F '#{pane_index} #{pane_pid}' 2>/dev/null | awk '$1==0{print $2}')"
+  local pane pid
+  pane="$(left_pane)"; [ -n "$pane" ] || return 1
+  pid="$(tmux display-message -p -t "$pane" '#{pane_pid}' 2>/dev/null)"
   [ -n "$pid" ] && pgrep -P "$pid" -f 'claude' >/dev/null 2>&1
 }
 
@@ -138,12 +143,16 @@ mkdir -p "$(dirname "$LOG")"; touch "$LOG"
 if $EXISTS; then
   if claude_running; then
     echo "Beende das laufende Claude in '$SESSION' (frischer Chat mit den aktuellen Regeln) …"
-    tmux send-keys -t "=$SESSION:agent.0" C-c
-    sleep 1; tmux send-keys -t "=$SESSION:agent.0" C-c
+    tmux send-keys -t "$(left_pane)" C-c
+    sleep 1; tmux send-keys -t "$(left_pane)" C-c
     for _ in 1 2 3 4 5 6 7 8 9 10; do claude_running || break; sleep 1; done
     if claude_running; then echo "Claude reagiert nicht. Beende es von Hand mit /exit und starte nochmals."; exit 1; fi
   fi
-  tmux send-keys -t "=$SESSION:agent.0" "cd $(printf '%q' "$DIR") && $CLAUDE_CMD" C-m
+  PANE="$(left_pane)"
+  if [ -z "$PANE" ]; then
+    echo "Session '$SESSION' hat kein Fenster 'agent' mehr. Beenden mit: tmux kill-session -t $SESSION – dann nochmals starten."; exit 1
+  fi
+  tmux send-keys -t "$PANE" "cd $(printf '%q' "$DIR") && $CLAUDE_CMD" C-m
   echo "Claude in '$SESSION' neu gestartet $($TELEGRAM && echo '(mit Telegram)')"
   echo "Alten Chat fortsetzen: in Claude /resume eingeben. Rausgehen: Ctrl+B, dann D"
   attach_session; exit 0
