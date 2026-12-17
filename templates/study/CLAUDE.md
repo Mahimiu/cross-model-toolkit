@@ -16,7 +16,7 @@
 - Erfinde nie Quellen, Zitate oder Zahlen. Wenn ein Beleg fehlt, markiere die Stelle mit `[QUELLE FEHLT]`.
 
 ## Zweitmeinung von Antigravity
-- Für Feedback zu einem Text: einmal bei der Endfassung `agy_review_text` mit dem absoluten Pfad der Datei aufrufen (keine Reviews von Zwischenständen).
+- Für Feedback zu einem Text: `agy_review_text` mit dem absoluten Pfad der Datei aufrufen.
 - Für wichtige Abgaben `thorough=true`.
 - Behandle das Feedback als Vorschläge. Fasse für mich zusammen: wo sind sich du und Antigravity einig,
   wo nicht? Die Entscheidung, was übernommen wird, treffe ich.

@@ -33,7 +33,7 @@ Bevor du ein Feature als fertig meldest:
 4. Melde mir das Ergebnis.
 
 ## Antigravity
-Nur als Reviewer (siehe globale Regeln). Keine Arbeit mit `agy_delegate` abgeben, ausser ich verlange es.
+Prüft als Reviewer (siehe globale Regeln). Keine Arbeit an Antigravity abgeben, ausser ich verlange es.
 
 ## Projektspezifische Regeln
 - <<z.B. "API-Antworten immer im Format {data, error}">>

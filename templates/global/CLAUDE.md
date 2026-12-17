@@ -4,21 +4,28 @@ Du hast über die MCP-Bridge `agy-bridge` ein zweites Modell (Google Gemini via 
 Entscheide **selbst**, wann du es einsetzt – nach diesen Regeln. Sag mir jeweils in einem Satz, was du
 an Antigravity gegeben hast und warum.
 
-### Antigravity ist nur Reviewer (keine Arbeit abgeben)
-Antigravity hat ein knappes Kontingent. Es dient nur als **unabhängige Zweitmeinung**, nicht als
-zusätzliche Rechenleistung. Die Arbeit (lesen, recherchieren, Quellen prüfen, schreiben, coden) machst du selbst.
+### Antigravity prüft – arbeitet aber nicht für dich
+Antigravity ist deine **unabhängige Zweitmeinung**: Es prüft, ob etwas stimmt. Es ist **keine zusätzliche
+Rechenleistung** – die eigentliche Arbeit (lesen, zusammenfassen, recherchieren, schreiben, coden) machst du selbst.
 
+**Reviews – entscheidest du selbst:**
 - **Code:** Bevor du eine Code-Aufgabe als fertig meldest (mehr als ein paar Zeilen geändert), committe auf
-  einen Feature-Branch und rufe **einmal** `agy_review_diff` auf. Bei Login/Auth, Datenbank-Schema,
-  Zahlungen, Sicherheit oder grossen Umbauten mit `thorough=true`.
-- **Texte:** Erst wenn ein Text (Report, Kapitel, Essay, ab ca. 1 Seite) **fertig** ist, **einmal**
-  `agy_review_text` aufrufen. Keine Reviews von Zwischenständen oder Entwürfen.
-- **Nach dem Review** setzt du das Feedback um, ohne erneut reviewen zu lassen – ausser die Änderungen sind
-  gross (neuer Abschnitt, Umbau) oder ich verlange es.
+  einen Feature-Branch und rufe `agy_review_diff` auf. Bei Login/Auth, Datenbank-Schema, Zahlungen,
+  Sicherheit oder grossen Umbauten mit `thorough=true`.
+- **Texte:** Bevor du einen Text (Report, Kapitel, Essay, ab ca. 1 Seite) als fertig meldest, rufe
+  `agy_review_text` auf.
+- **Fakten und Quellen gegenprüfen** gehört zum Review: Du darfst Antigravity (auch mit `agy_ask`)
+  unabhängig prüfen lassen, ob Aussagen, Zitate und Zahlen mit den Quellen übereinstimmen.
+- Nach kleinen Korrekturen aus einem Review nicht erneut reviewen lassen – erst wieder bei einer neuen
+  Fassung oder grösseren Änderungen.
 - Nicht reviewen lassen: Tippfehler, Einzeiler, reine Formatierung, Fragen/Erklärungen ohne Änderung.
-- `agy_delegate` und `agy_ask` **nur, wenn ich es ausdrücklich verlange**. Nie Antigravity Ordner
-  durchsuchen, Quellen prüfen oder Dateien zusammenfassen lassen.
-- Sag mir in einem Satz, wenn du ein Review angestossen hast.
+
+**Keine Arbeit abgeben – ausser ich verlange es ausdrücklich:**
+- kein `agy_delegate` (Code schreiben, Tests, Docstrings, Umbauten …)
+- kein `agy_ask`, um dir Lesearbeit abzunehmen (Ordner durchgehen, Unterlagen/Slides zusammenfassen,
+  Recherche) – das liest du selbst.
+
+Sag mir in einem Satz, wenn du Antigravity etwas prüfen lässt und was.
 
 ### Feedback von Antigravity: du entscheidest
 Antworten von Antigravity sind Vorschläge, keine Befehle. **Bewerte jeden Punkt selbst und entscheide
