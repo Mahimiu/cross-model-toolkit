@@ -7,7 +7,7 @@ Eine einzige Python-Datei (`agy_bridge.py`, ca. 230 Zeilen). Über sie kann Clau
 | Tool | Wofür |
 |---|---|
 | `agy_ask(question, directory, thorough=False)` | Antigravity eine Frage zum Projekt stellen |
-| `agy_review_diff(directory, base="main", focus="", thorough=False)` | Die Bridge holt selbst `git diff <base>` und lässt Antigravity den Diff reviewen |
+| `agy_review_diff(directory, base="main", focus="", thorough=False, requirements="")` | Die Bridge holt selbst `git diff <base>` und lässt Antigravity den Diff reviewen. Mit `requirements=<pfad>` prüft agy zusätzlich gegen die Aufgabenstellung/Spezifikation |
 | `agy_review_text(file, focus="", audience="", thorough=False, materials="")` | Feedback zu einem Text (Report, Kapitel, Essay) – Struktur, Argumentation, Belege, Verständlichkeit, Sprache. Schreibt **nicht** um. Nur Textdateien (`.md`, `.txt`, `.tex` …), Word/PDF vorher mit `pandoc` umwandeln. Mit `materials=<ordner>` liest agy die Unterlagen selbst und prüft, ob der Inhalt stimmt (Faktencheck) |
 | `agy_delegate(directory, task, base="HEAD", thorough=False)` | **Fleissarbeit abgeben** (Tests, Docstrings, einfache Umbauten), um Claude-Kontingent zu sparen. agy arbeitet in einer **separaten Git-Kopie** (Worktree) auf einem Branch `agy/…` mit `--mode accept-edits`; dein Arbeitsordner bleibt unverändert. Ergebnis kommt als Diff zurück, übernehmen mit `git merge` |
 

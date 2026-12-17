@@ -384,7 +384,8 @@ def agy_ask(question: str, directory: str, thorough: bool = False) -> str:
 
 
 @mcp.tool()
-def agy_review_diff(directory: str, base: str = "main", focus: str = "", thorough: bool = False) -> str:
+def agy_review_diff(directory: str, base: str = "main", focus: str = "", thorough: bool = False,
+                    requirements: str = "") -> str:
     """Lässt Antigravity die Änderungen gegenüber einem Git-Branch reviewen.
     Die Bridge erzeugt den Diff selbst (git diff <base>) und schickt ihn an agy.
 
@@ -392,8 +393,18 @@ def agy_review_diff(directory: str, base: str = "main", focus: str = "", thoroug
     base:      Vergleichs-Branch/Commit, z.B. "main" oder "HEAD~1"
     focus:     optional, worauf besonders geachtet werden soll (z.B. "Sicherheit")
     thorough:  true für heikle Änderungen (Auth, Datenbank, Zahlungen, grosse Umbauten)
+    requirements: optional, absoluter Pfad zu einer Datei oder einem Ordner mit den Anforderungen
+              (Aufgabenstellung, Spezifikation, Issue-Text). Dann liest Antigravity sie selbst und prüft
+              zusätzlich, ob der Code das tut, was er soll. Teurer – für fertige Features/Abgaben.
     """
     cwd = _check_dir(directory)
+    req = None
+    if requirements:
+        rp = Path(requirements).expanduser().resolve()
+        _check_dir(str(rp if rp.is_dir() else rp.parent))
+        if not rp.exists():
+            raise ValueError(f"Anforderungen nicht gefunden: {rp}")
+        req = rp
     if not REF_RE.match(base):
         raise ValueError(f"Ungültiger Git-Ref: {base!r}")
 
@@ -416,7 +427,17 @@ def agy_review_diff(directory: str, base: str = "main", focus: str = "", thoroug
         "Bugs, Sicherheitsprobleme, fehlende Fehlerbehandlung und Lesbarkeit. "
         "Antworte als Markdown-Checkliste, sortiert nach Schweregrad "
         "(kritisch / mittel / klein), jeweils mit Datei und Zeile.\n"
+        "Du darfst andere Dateien im Repo lesen, wenn du Kontext brauchst (z.B. aufgerufene Funktionen), "
+        "aber nur gezielt – nicht das ganze Repo durchgehen.\n"
         + (f"Besonderer Fokus: {focus}\n" if focus else "")
+        + (
+            "\nANFORDERUNGS-CHECK:\n"
+            f"Die Anforderungen stehen in {req}. Lies sie selbst und prüfe unabhängig in einem eigenen Abschnitt "
+            "'Anforderungen': (a) Was ist verlangt, aber nicht oder falsch umgesetzt? (b) Was wurde anders "
+            "umgesetzt als verlangt? (c) Welche Randfälle aus den Anforderungen fehlen (auch in den Tests)? "
+            "Nenne jeweils die Stelle in den Anforderungen und im Code. Was du nicht prüfen konntest, nenne ausdrücklich.\n"
+            if req else ""
+        )
         + "\n```diff\n" + diff.stdout + "\n```"
     )
     return _run_agy(prompt, cwd, "agy_review_diff", thorough)

@@ -12,6 +12,9 @@ Rechenleistung** – die eigentliche Arbeit (lesen, zusammenfassen, recherchiere
 - **Code:** Bevor du eine Code-Aufgabe als fertig meldest (mehr als ein paar Zeilen geändert), committe auf
   einen Feature-Branch und rufe `agy_review_diff` auf. Bei Login/Auth, Datenbank-Schema, Zahlungen,
   Sicherheit oder grossen Umbauten mit `thorough=true`.
+  Gibt es eine Aufgabenstellung oder Spezifikation (Uni-Aufgabe, Issue, Spec-Datei), gib sie bei fertigen
+  Features/Abgaben mit `requirements=<Pfad>` mit – dann prüft Antigravity auch, ob der Code tut, was er soll.
+  Tests laufen lassen musst du selbst (Antigravity kann im Review nichts ausführen).
 - **Texte:** Bevor du einen Text (Report, Kapitel, Essay, ab ca. 1 Seite) als fertig meldest, rufe
   `agy_review_text` auf.
 - **Fakten gegen Unterlagen prüfen** gehört zum Review: Bei Texten, die auf Unterlagen beruhen (Slides,
