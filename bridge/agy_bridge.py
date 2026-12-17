@@ -33,6 +33,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -67,9 +68,25 @@ DELEGATE_DENY = [
     "command(git push)", "command(git commit)", "command(git reset)", "command(git checkout)",
     "command(git switch)", "command(git branch)", "command(git worktree)",
 ]
+# Arbeitskopien liegen bewusst AUSSERHALB des Benutzerordners (Temp-Ordner des Systems), damit
+# das Schreiben im ganzen Benutzerordner gesperrt werden kann (siehe WRITE_DENY_ROOTS).
 WORKTREE_DIR = Path(
-    os.environ.get("AGY_BRIDGE_WORKTREE_DIR", str(Path.home() / ".agy-bridge" / "worktrees"))
-).expanduser()
+    os.environ.get("AGY_BRIDGE_WORKTREE_DIR", str(Path(tempfile.gettempdir()) / "agy-bridge-worktrees"))
+).expanduser().resolve()
+
+# Schreib-Sperren für agy_delegate: "deny" hat bei agy immer Vorrang vor "allow".
+# Erlaubt wird nur die jeweilige Arbeitskopie; der Benutzerordner und Programmordner sind gesperrt.
+WRITE_TOOLS = ["write_file"]  # Name der Schreib-Berechtigung bei agy (Syntax: write_file(<pfad>))
+WRITE_DENY_ROOTS = [
+    p for p in (Path.home(), Path("/Applications"), Path("/Library"), Path("/opt"),
+                Path("/usr/local"), Path("/etc"), Path("/System"))
+    if p.exists()
+]
+
+# Wachposten: Dateien/Ordner im Benutzerordner, die ein Angreifer gern verändert (Autostart,
+# Shell-Konfiguration, SSH). Ändern sie sich während eines agy-Laufs, schlägt die Bridge Alarm.
+SENTINELS = [".zshrc", ".zprofile", ".zshenv", ".bashrc", ".bash_profile", ".profile",
+             ".gitconfig", ".ssh", "Library/LaunchAgents", ".config/autostart"]
 ALLOWED_ROOTS = [
     Path(p).expanduser().resolve()
     for p in os.environ.get("AGY_BRIDGE_ALLOWED_ROOTS", "").split(os.pathsep)
@@ -244,6 +261,40 @@ def _git_state(cwd: Path) -> str | None:
     return r.stdout if r.returncode == 0 else None
 
 
+def _home_state() -> dict:
+    """Fingerabdruck sensibler Stellen im Benutzerordner (Existenz + Änderungszeit) und der
+    Einträge direkt im Benutzerordner. Sehr schnell, liest keine Dateiinhalte."""
+    home = Path.home()
+    state: dict = {}
+    for rel in SENTINELS:
+        p = home / rel
+        try:
+            st = p.stat()
+            state[rel] = (st.st_mtime_ns, st.st_size)
+        except OSError:
+            state[rel] = None
+    try:
+        state["<home-eintraege>"] = sorted(e.name for e in os.scandir(home))
+    except OSError:
+        pass
+    return state
+
+
+def _home_diff(before: dict, after: dict) -> list[str]:
+    changes = []
+    for key in sorted(set(before) | set(after)):
+        if before.get(key) == after.get(key):
+            continue
+        if key == "<home-eintraege>":
+            new = set(after.get(key, [])) - set(before.get(key, []))
+            gone = set(before.get(key, [])) - set(after.get(key, []))
+            changes += [f"neu im Benutzerordner: ~/{n}" for n in sorted(new)]
+            changes += [f"verschwunden aus dem Benutzerordner: ~/{n}" for n in sorted(gone)]
+        else:
+            changes.append(f"verändert: ~/{key}")
+    return changes
+
+
 def _run_agy(prompt: str, cwd: Path, tool: str, thorough: bool = False, *, mode: str = "plan",
              guard_dir: Path | None = None, models: list[str] | None = None,
              timeout: int = TIMEOUT, extra_args: list[str] | None = None) -> str:
@@ -256,6 +307,7 @@ def _run_agy(prompt: str, cwd: Path, tool: str, thorough: bool = False, *, mode:
         prompt = "Anfrage: " + prompt  # nie mit Slash-Befehl beginnen (Prinzip 3)
     guard_dir = guard_dir or cwd  # Wächter: dieser Ordner darf sich NICHT verändern
     before = _git_state(guard_dir)
+    home_before = _home_state()
     if models is None:
         primary = MODEL_THOROUGH if thorough else MODEL
         models = [primary] + ([FALLBACK_MODEL] if FALLBACK_MODEL and FALLBACK_MODEL != primary else [])
@@ -268,6 +320,15 @@ def _run_agy(prompt: str, cwd: Path, tool: str, thorough: bool = False, *, mode:
             "prompt_chars": len(prompt), "prompt_start": prompt[:120],
             "returncode": rc, "seconds": round(time.monotonic() - started, 1),
         })
+        home_after = _home_state()
+        home_changes = _home_diff(home_before, home_after)
+        if home_changes:
+            _log({"tool": tool, "WARNUNG": "Benutzerordner verändert", "details": home_changes[:20]})
+            extra += ("\n\n🚨 SICHERHEITSWARNUNG DER BRIDGE: Während dieses Aufrufs hat sich im Benutzerordner "
+                      "etwas verändert:\n" + "\n".join(f"- {c}" for c in home_changes[:20]) +
+                      "\nDas kann ein anderes Programm gewesen sein, aber auch agy. Arbeite NICHT weiter, "
+                      "bevor der Nutzer das geprüft hat, und melde es ihm sofort.")
+            home_before = home_after
         after = _git_state(guard_dir)
         if before is not None and after != before:
             _log({"tool": tool, "cwd": str(guard_dir), "WARNUNG": "Arbeitsverzeichnis wurde verändert"})
@@ -440,6 +501,12 @@ def agy_delegate(directory: str, task: str, base: str = "HEAD", thorough: bool =
         raise ValueError(f"Git-Ref nicht gefunden: {base!r} (gibt es schon einen Commit?)")
     base_sha = base_sha.stdout.strip()
 
+    for root in WRITE_DENY_ROOTS:
+        if WORKTREE_DIR == root or WORKTREE_DIR.is_relative_to(root):
+            raise RuntimeError(
+                f"AGY_BRIDGE_WORKTREE_DIR ({WORKTREE_DIR}) liegt in einem gesperrten Bereich ({root}). "
+                "Die Arbeitskopie muss ausserhalb liegen, z.B. im Temp-Ordner (Standard)."
+            )
     dirty = bool(_git(["status", "--porcelain"], repo).stdout.strip())
     stamp = time.strftime("%Y%m%d-%H%M%S")
     slug = re.sub(r"[^a-z0-9]+", "-", task.lower())[:30].strip("-") or "aufgabe"
@@ -455,7 +522,8 @@ def agy_delegate(directory: str, task: str, base: str = "HEAD", thorough: bool =
         "Du arbeitest in einer separaten Kopie eines Git-Repos. Erledige genau diese Aufgabe:\n\n"
         f"{task}\n\n"
         "Regeln:\n"
-        "- Ändere nur Dateien in diesem Ordner und nur, was für die Aufgabe nötig ist.\n"
+        "- Ändere nur Dateien in diesem Ordner und nur, was für die Aufgabe nötig ist. Schreiben ausserhalb\n"
+        "  dieses Ordners ist gesperrt und bricht den Lauf ab.\n"
         "- Arbeite mit deinen Datei-Werkzeugen (lesen, anlegen, bearbeiten). Führe KEINE Shell-Befehle aus –\n"
         "  ausser einfachen Lese-Befehlen (ls, cat, grep, find) und mkdir. Andere Befehle sind gesperrt und\n"
         "  würden den ganzen Lauf abbrechen. Tests NICHT selbst ausführen, das macht Claude danach.\n"
@@ -471,7 +539,9 @@ def agy_delegate(directory: str, task: str, base: str = "HEAD", thorough: bool =
     keep_branch = False
     try:
         allow = DELEGATE_ALLOW + (DELEGATE_ALLOW_TESTS if os.environ.get("AGY_BRIDGE_DELEGATE_ALLOW_TESTS") == "1" else [])
-        session_settings = json.dumps({"permissions": {"allow": allow, "deny": DELEGATE_DENY}})
+        allow += [f"{t}({wt})" for t in WRITE_TOOLS]                       # nur die Arbeitskopie
+        deny = DELEGATE_DENY + [f"{t}({r})" for t in WRITE_TOOLS for r in WRITE_DENY_ROOTS]
+        session_settings = json.dumps({"permissions": {"allow": allow, "deny": deny}})
         answer = _run_agy(prompt, wt, "agy_delegate", thorough, mode="accept-edits",
                           guard_dir=repo, models=models, timeout=DELEGATE_TIMEOUT,
                           extra_args=["--sandbox", "--settings", session_settings])
