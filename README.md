@@ -19,7 +19,8 @@ Server ─ tmux-Session pro Projekt
 | `bridge/agy_bridge.py` | Eigene MCP-Bridge Claude Code → Antigravity (Details: `bridge/README.md`) |
 | `tmux/tmux.conf` | tmux mit Maus, langem Verlauf und Farben |
 | `scripts/setup.sh` | Einmalige Einrichtung auf Server oder WSL |
-| `scripts/start-project.sh` | tmux-Session für ein Projekt starten oder wieder öffnen |
+| `scripts/start-project.sh` | tmux-Session für ein Projekt starten oder wieder öffnen (`-t` Telegram, `-a <ordner>` Zusatzordner) |
+| `scripts/start-hub.sh` | **Ein Befehl für alles:** Claude + Telegram in `~/Documents`, `~/Downloads` zusätzlich, Mac bleibt wach |
 | `scripts/apply-templates.sh` | Vorlagen in ein Projekt-Repo kopieren |
 | `scripts/install-global-rules.sh` | Globale Regeln in `~/.claude/CLAUDE.md`: Claude entscheidet **selbst**, wann es Antigravity reviewen lässt oder Arbeit abgibt (gilt für alle Projekte) |
 | `templates/` | Code-Projekte: `CLAUDE.md`, `AGENTS.md`, `.claude/settings.json` |
@@ -78,6 +79,7 @@ tmux ls                                      # alle laufenden Projekte
 ## Wichtige Regeln
 
 - **Ein Telegram-Bot pro laufender Session.** Ein Bot kann nur von einer Session gleichzeitig abgefragt werden. `start-project.sh … -t` erkennt eine andere Telegram-Session (auch von Hand gestartete) und beendet sie nach Rückfrage, damit der Bot zum neuen Projekt wechselt.
+- **Hub-Kurzbefehl:** `echo 'alias hub="$HOME/cross-model-toolkit/scripts/start-hub.sh"' >> ~/.zshrc`, danach einfach `hub`. Legt beim ersten Start `~/Documents/CLAUDE.md` mit Regeln an (Projekt-Präfix, Downloads nur lesen, Bachelorarbeit nur lesen).
 - **Kurzbefehl:** `echo 'alias cm="$HOME/cross-model-toolkit/scripts/start-project.sh"' >> ~/.zshrc`, danach z.B. `cm . -t` im Projektordner.
 - **Kein `--dangerously-skip-permissions`** auf dem eigenen PC. Erlaubt wird gezielt über `.claude/settings.json`.
 - **Nie direkt auf `main`.** Claude arbeitet auf Feature-Branches, und du mergst nach dem Review.

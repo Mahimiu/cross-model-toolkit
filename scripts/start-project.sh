@@ -6,6 +6,7 @@
 #   ./scripts/start-project.sh HikePlanner -d     # starten, aber nicht reingehen (detached)
 #   ./scripts/start-project.sh ~/Documents/ZHAW/"Semester 7"/LEIKE -t   # beliebiger Ordner (Pfad)
 #   ./scripts/start-project.sh . -t               # aktueller Ordner
+#   ./scripts/start-project.sh ~/Documents -t -a ~/Downloads   # zusätzlichen Ordner freigeben (mehrfach möglich)
 #
 # Mit -t wird eine andere laufende Telegram-Session erkannt und (nach Rückfrage) beendet,
 # weil ein Bot nur mit EINER Session gleichzeitig verbunden sein kann.
@@ -19,16 +20,21 @@
 # werden. Starte -t also nur für ein Projekt gleichzeitig (oder leg pro Projekt einen Bot an).
 set -euo pipefail
 
-usage() { echo "Benutzung: $(basename "$0") <projektname|pfad> [-t] [-d]"; exit 1; }
+usage() { echo "Benutzung: $(basename "$0") <projektname|pfad> [-t] [-d] [-a <zusatzordner>]..."; exit 1; }
 [ $# -ge 1 ] || usage
 NAME="$1"; shift
-TELEGRAM=false; DETACH=false
-for arg in "$@"; do
-  case "$arg" in
+TELEGRAM=false; DETACH=false; ADD_DIRS=()
+while [ $# -gt 0 ]; do
+  case "$1" in
     -t|--telegram) TELEGRAM=true ;;
     -d|--detach)   DETACH=true ;;
+    -a|--add-dir)
+      [ $# -ge 2 ] || usage
+      [ -d "$2" ] || { echo "Zusatzordner nicht gefunden: $2"; exit 1; }
+      ADD_DIRS+=("$(cd "$2" && pwd -P)"); shift ;;
     *) usage ;;
   esac
+  shift
 done
 
 CONFIG="$HOME/.config/cross-model/config"
@@ -110,6 +116,11 @@ if $TELEGRAM; then
 else
   CLAUDE_CMD="claude"
 fi
+for d in "${ADD_DIRS[@]}"; do CLAUDE_CMD+=" --add-dir $(printf '%q' "$d")"; done
+# macOS: Mac wach halten, solange Claude mit Telegram läuft (Deckel zu = schläft trotzdem)
+if $TELEGRAM && command -v caffeinate >/dev/null 2>&1; then
+  CLAUDE_CMD="caffeinate -i $CLAUDE_CMD"
+fi
 
 mkdir -p "$(dirname "$LOG")"; touch "$LOG"
 
@@ -121,5 +132,6 @@ tmux select-pane -t "$SESSION:agent" -L
 tmux send-keys -t "$SESSION:agent" "$CLAUDE_CMD" C-m
 
 echo "Session '$SESSION' gestartet in $DIR $($TELEGRAM && echo '(mit Telegram)')"
+for d in "${ADD_DIRS[@]}"; do echo "  + Zusatzordner: $d"; done
 echo "Rausgehen ohne Beenden: Ctrl+B, dann D"
 attach_session
