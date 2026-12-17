@@ -197,6 +197,9 @@ def _plan_artifacts(conversation_id) -> str:
     return "".join(parts)
 
 
+_LAST_USAGE: dict = {}  # Token-Verbrauch des letzten agy-Aufrufs (für das Log)
+
+
 def _call_agy(prompt: str, cwd: Path, model: str, mode: str = "plan",
               timeout: int = TIMEOUT, extra_args: list[str] | None = None) -> tuple[int, str | None, str, str]:
     """Ein einzelner agy-Aufruf. Gibt (returncode, response, extra_hinweis, stderr) zurück."""
@@ -236,6 +239,11 @@ def _call_agy(prompt: str, cwd: Path, model: str, mode: str = "plan",
     try:
         data = json.loads(stdout)
         response = data.get("response")
+        _LAST_USAGE.clear()
+        if isinstance(data.get("usage"), dict):
+            _LAST_USAGE.update({k: v for k, v in data["usage"].items() if isinstance(v, (int, float))})
+        if isinstance(data.get("num_turns"), int):
+            _LAST_USAGE["num_turns"] = data["num_turns"]
         extra += _plan_artifacts(data.get("conversation_id"))
         status = data.get("status")
         if status and status != "SUCCESS":
@@ -314,11 +322,13 @@ def _run_agy(prompt: str, cwd: Path, tool: str, thorough: bool = False, *, mode:
 
     for i, model in enumerate(models):
         started = time.monotonic()
+        _LAST_USAGE.clear()
         rc, response, extra, stderr = _call_agy(prompt, cwd, model, mode, timeout, extra_args)
         _log({
             "tool": tool, "cwd": str(cwd), "model": model, "thorough": thorough, "mode": mode,
             "prompt_chars": len(prompt), "prompt_start": prompt[:120],
             "returncode": rc, "seconds": round(time.monotonic() - started, 1),
+            "usage": dict(_LAST_USAGE),
         })
         home_after = _home_state()
         home_changes = _home_diff(home_before, home_after)
