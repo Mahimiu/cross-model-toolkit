@@ -427,7 +427,8 @@ MAX_TEXT_CHARS = int(os.environ.get("AGY_BRIDGE_MAX_TEXT_CHARS", "60000"))
 
 
 @mcp.tool()
-def agy_review_text(file: str, focus: str = "", audience: str = "", thorough: bool = False) -> str:
+def agy_review_text(file: str, focus: str = "", audience: str = "", thorough: bool = False,
+                    materials: str = "") -> str:
     """Lässt Antigravity einen Text (Report, Kapitel, Essay, Folien-Skript) kritisch lesen
     und gibt Feedback – OHNE den Text umzuschreiben.
 
@@ -436,8 +437,14 @@ def agy_review_text(file: str, focus: str = "", audience: str = "", thorough: bo
     focus:    optional, z.B. "Argumentation in Kapitel 3" oder "roter Faden"
     audience: optional, z.B. "Dozierende ZHAW, Modul Business IT Strategy"
     thorough: true für wichtige Abgaben (Bachelorarbeit, benotete Reports)
+    materials: optional, absoluter Pfad zu einem Ordner mit Unterlagen (Slides, Readings, Quellen-PDFs).
+              Dann liest Antigravity diese Unterlagen SELBST und prüft unabhängig, ob der Inhalt des Textes
+              damit übereinstimmt (Faktencheck). Teuer im agy-Kontingent – nur für Endfassungen sinnvoll.
     """
     path = Path(file).expanduser().resolve()
+    mat_dir = None
+    if materials:
+        mat_dir = _check_dir(materials)
     _check_dir(str(path.parent))  # gleiche Ordner-Freigabe wie bei den anderen Tools
     if not path.is_file():
         raise ValueError(f"Datei nicht gefunden: {path}")
@@ -469,9 +476,21 @@ def agy_review_text(file: str, focus: str = "", audience: str = "", thorough: bo
         + (f"Besonderer Fokus: {focus}\n" if focus else "")
         + (f"Zielpublikum: {audience}\n" if audience else "")
         + ("Hinweis: Der Text wurde gekürzt, beurteile nur den sichtbaren Teil.\n" if shortened else "")
+        + (
+            "\nFAKTENCHECK GEGEN DIE UNTERLAGEN:\n"
+            f"Im Ordner {mat_dir} liegen die Unterlagen (Slides, Readings, Quellen). Lies sie selbst und prüfe "
+            "unabhängig, ob die inhaltlichen Aussagen, Zahlen, Zitate und Seitenangaben im Text mit den Unterlagen "
+            "übereinstimmen. Liste in einem eigenen Abschnitt 'Faktencheck' auf: (a) Aussagen, die den Unterlagen "
+            "widersprechen oder sie verzerren, (b) Zahlen/Seiten, die nicht stimmen, (c) wichtige Inhalte der "
+            "Unterlagen, die im Text fehlen oder falsch gewichtet sind. Nenne jeweils die Stelle im Text und die "
+            "Fundstelle in den Unterlagen (Datei + Seite/Folie). Was du nicht prüfen konntest, nenne ausdrücklich. "
+            "Lies nur Dateien in diesem Ordner, keine Webseiten.\n"
+            if mat_dir else ""
+        )
         + f"\n--- TEXT: {path.name} ---\n{text}\n--- ENDE TEXT ---"
     )
-    return _run_agy(prompt, path.parent, "agy_review_text", thorough)
+    cwd = mat_dir if mat_dir else path.parent
+    return _run_agy(prompt, cwd, "agy_review_text", thorough)
 
 
 def _git(args: list[str], cwd: Path, timeout: int = 120) -> subprocess.CompletedProcess:

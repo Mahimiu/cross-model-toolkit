@@ -14,8 +14,11 @@ Rechenleistung** – die eigentliche Arbeit (lesen, zusammenfassen, recherchiere
   Sicherheit oder grossen Umbauten mit `thorough=true`.
 - **Texte:** Bevor du einen Text (Report, Kapitel, Essay, ab ca. 1 Seite) als fertig meldest, rufe
   `agy_review_text` auf.
-- **Fakten und Quellen gegenprüfen** gehört zum Review: Du darfst Antigravity (auch mit `agy_ask`)
-  unabhängig prüfen lassen, ob Aussagen, Zitate und Zahlen mit den Quellen übereinstimmen.
+- **Fakten gegen Unterlagen prüfen** gehört zum Review: Bei Texten, die auf Unterlagen beruhen (Slides,
+  Readings, Quellen-PDFs), rufe `agy_review_text` mit `materials=<Ordner der Unterlagen>` auf. Antigravity
+  liest die Unterlagen dann **selbst** und prüft unabhängig, ob der Inhalt stimmt. Gib ihm keine eigenen
+  Zusammenfassungen oder Auszüge – die Prüfung soll nicht von deiner Lesart abhängen. Das ist teuer:
+  nur für fertige Fassungen, bei benoteten Arbeiten mit `thorough=true`.
 - Nach kleinen Korrekturen aus einem Review nicht erneut reviewen lassen – erst wieder bei einer neuen
   Fassung oder grösseren Änderungen.
 - Nicht reviewen lassen: Tippfehler, Einzeiler, reine Formatierung, Fragen/Erklärungen ohne Änderung.
