@@ -56,6 +56,7 @@ Danach die Platzhalter `<<...>>` in `CLAUDE.md` und `AGENTS.md` ausfüllen und i
 ### 4. Arbeiten
 ```bash
 ./scripts/start-project.sh HikePlanner -t    # mit Telegram
+./scripts/start-project.sh ~/Documents/ZHAW/"Semester 7"/LEIKE -t   # beliebiger Ordner
 # Ctrl+B, D  → rausgehen, läuft weiter
 ./scripts/start-project.sh HikePlanner       # später: wieder rein
 tmux ls                                      # alle laufenden Projekte
@@ -76,7 +77,8 @@ tmux ls                                      # alle laufenden Projekte
 
 ## Wichtige Regeln
 
-- **Ein Telegram-Bot pro laufender Session.** Ein Bot kann nur von einer Session gleichzeitig abgefragt werden. `start-project.sh` bricht ab, wenn schon eine andere Session Telegram nutzt.
+- **Ein Telegram-Bot pro laufender Session.** Ein Bot kann nur von einer Session gleichzeitig abgefragt werden. `start-project.sh … -t` erkennt eine andere Telegram-Session (auch von Hand gestartete) und beendet sie nach Rückfrage, damit der Bot zum neuen Projekt wechselt.
+- **Kurzbefehl:** `echo 'alias cm="$HOME/cross-model-toolkit/scripts/start-project.sh"' >> ~/.zshrc`, danach z.B. `cm . -t` im Projektordner.
 - **Kein `--dangerously-skip-permissions`** auf dem eigenen PC. Erlaubt wird gezielt über `.claude/settings.json`.
 - **Nie direkt auf `main`.** Claude arbeitet auf Feature-Branches, und du mergst nach dem Review.
 - **Bridge aktualisieren:** `cd ~/cross-model-toolkit && git pull`. Die Bridge läuft direkt aus dem Repo, die neue Version gilt also sofort für alle Projekte.

@@ -4,6 +4,11 @@
 #   ./scripts/start-project.sh HikePlanner        # Claude Code ohne Telegram
 #   ./scripts/start-project.sh HikePlanner -t     # mit Telegram-Channel
 #   ./scripts/start-project.sh HikePlanner -d     # starten, aber nicht reingehen (detached)
+#   ./scripts/start-project.sh ~/Documents/ZHAW/"Semester 7"/LEIKE -t   # beliebiger Ordner (Pfad)
+#   ./scripts/start-project.sh . -t               # aktueller Ordner
+#
+# Mit -t wird eine andere laufende Telegram-Session erkannt und (nach Rückfrage) beendet,
+# weil ein Bot nur mit EINER Session gleichzeitig verbunden sein kann.
 #
 # Layout der Session:
 #   ┌──────────────────────┬────────────────┐
@@ -14,7 +19,7 @@
 # werden. Starte -t also nur für ein Projekt gleichzeitig (oder leg pro Projekt einen Bot an).
 set -euo pipefail
 
-usage() { echo "Benutzung: $(basename "$0") <projektname> [-t] [-d]"; exit 1; }
+usage() { echo "Benutzung: $(basename "$0") <projektname|pfad> [-t] [-d]"; exit 1; }
 [ $# -ge 1 ] || usage
 NAME="$1"; shift
 TELEGRAM=false; DETACH=false
@@ -26,18 +31,40 @@ for arg in "$@"; do
   esac
 done
 
-# Projektname: nur harmlose Zeichen (wird Session-Name und Ordnername)
-if ! [[ "$NAME" =~ ^[A-Za-z0-9._-]+$ ]]; then
-  echo "Ungültiger Projektname: '$NAME' (erlaubt: Buchstaben, Ziffern, . _ -)"; exit 1
-fi
-
 CONFIG="$HOME/.config/cross-model/config"
 # shellcheck source=/dev/null
 [ -f "$CONFIG" ] && . "$CONFIG"
 PROJECTS_DIR="${PROJECTS_DIR:-$HOME/projects}"
-DIR="$PROJECTS_DIR/$NAME"
 LOG="${AGY_BRIDGE_LOG:-$HOME/.agy-bridge/calls.log}"
-SESSION="$NAME"
+
+if [[ "$NAME" == */* || "$NAME" == "." || "$NAME" == ".." ]]; then
+  # Pfad zu einem beliebigen Ordner
+  [ -d "$NAME" ] || { echo "Ordner nicht gefunden: $NAME"; exit 1; }
+  DIR="$(cd "$NAME" && pwd -P)"
+  # Session-Name aus dem Ordnernamen, nur harmlose Zeichen (Leerzeichen etc. → -)
+  SESSION="$(basename "$DIR" | tr -c 'A-Za-z0-9._-' '-' | sed 's/-*$//; s/^-*//')"
+  [ -n "$SESSION" ] || SESSION="projekt"
+else
+  # Projektname unter $PROJECTS_DIR: nur harmlose Zeichen
+  if ! [[ "$NAME" =~ ^[A-Za-z0-9._-]+$ ]]; then
+    echo "Ungültiger Projektname: '$NAME' (erlaubt: Buchstaben, Ziffern, . _ -). Für Ordner mit Leerzeichen den Pfad angeben."; exit 1
+  fi
+  DIR="$PROJECTS_DIR/$NAME"
+  SESSION="$NAME"
+fi
+
+# Welche tmux-Sessions haben gerade Claude mit Telegram laufen? (auch von Hand gestartete)
+telegram_sessions() {
+  local s pid
+  for s in $(tmux list-sessions -F '#{session_name}' 2>/dev/null); do
+    for pid in $(tmux list-panes -s -t "=$s" -F '#{pane_pid}' 2>/dev/null); do
+      if grep -q "channels plugin:telegram" <<<"$(ps -o command= -p "$pid" 2>/dev/null)" ||
+         pgrep -P "$pid" -f 'channels plugin:telegram' >/dev/null 2>&1; then
+        echo "$s"; break
+      fi
+    done
+  done
+}
 
 attach_session() {
   if $DETACH; then
@@ -63,12 +90,21 @@ fi
 command -v claude >/dev/null 2>&1 || { echo "claude nicht gefunden – erst scripts/setup.sh ausführen."; exit 1; }
 
 if $TELEGRAM; then
-  # Warnen, wenn schon eine andere Session Telegram nutzt
-  if grep -q ' on$' <<<"$(tmux list-sessions -F '#{session_name} #{@telegram}' 2>/dev/null)"; then
-    echo "Achtung: Eine andere Session nutzt schon Telegram:"
-    tmux list-sessions -F '  #{session_name} #{@telegram}' | grep ' on$'
-    echo "Ein Bot kann nur von einer Session gleichzeitig abgefragt werden. Abbruch."
-    exit 1
+  # Ein Bot = eine Session. Andere Telegram-Session(en) nach Rückfrage beenden.
+  OTHERS="$(telegram_sessions | grep -vx "$SESSION" || true)"
+  if [ -n "$OTHERS" ]; then
+    echo "Telegram ist gerade mit dieser Session verbunden: $(echo "$OTHERS" | tr '\n' ' ')"
+    echo "Ein Bot kann nur mit EINER Session gleichzeitig arbeiten."
+    if [ -t 0 ]; then
+      read -r -p "Diese Session(s) beenden und Telegram auf '$SESSION' umstellen? [j/N] " ok
+    else
+      ok="n"
+    fi
+    if [[ "$ok" =~ ^[jJyY]$ ]]; then
+      for s in $OTHERS; do tmux kill-session -t "=$s" && echo "Beendet: $s"; done
+    else
+      echo "Abbruch – nichts verändert."; exit 1
+    fi
   fi
   CLAUDE_CMD="claude --channels plugin:telegram@claude-plugins-official"
 else
