@@ -3,6 +3,7 @@
 
     python3 scripts/agy-usage-report.py          # heute
     python3 scripts/agy-usage-report.py 2026-12-17
+    python3 scripts/agy-usage-report.py --list    # jeden Aufruf einzeln: Zeit, Dauer, Ordner, Auftrag
 """
 import json, sys, time
 from collections import defaultdict
@@ -10,7 +11,9 @@ from pathlib import Path
 import os
 
 log = Path(os.environ.get("AGY_BRIDGE_LOG", Path.home() / ".agy-bridge" / "calls.log")).expanduser()
-day = sys.argv[1] if len(sys.argv) > 1 else time.strftime("%Y-%m-%d")
+args = [a for a in sys.argv[1:] if a != "--list"]
+LIST = "--list" in sys.argv
+day = args[0] if args else time.strftime("%Y-%m-%d")
 rows = []
 for line in log.read_text(encoding="utf-8", errors="replace").splitlines() if log.exists() else []:
     try:
@@ -21,6 +24,16 @@ for line in log.read_text(encoding="utf-8", errors="replace").splitlines() if lo
         rows.append(e)
 if not rows:
     sys.exit(f"Keine agy-Aufrufe am {day} in {log}")
+
+if LIST:
+    home = str(Path.home())
+    for e in rows:
+        task = str(e.get("prompt_start", "")).replace("WICHTIG: Ändere KEINE Dateien und führe KEINE Befehle aus, die etwas verändern. Antworte nur mit Text.", "").strip().replace("\n", " ")
+        cwd = str(e.get("cwd", "")).replace(home, "~")
+        ok = "ok " if e.get("returncode") == 0 else "ERR"
+        print(f"{str(e.get('ts',''))[11:16]} {ok} {e.get('tool','?'):16} {(e.get('seconds') or 0)/60:5.1f} Min  {cwd}")
+        print(f"      Auftrag: {task[:160] or '–'}")
+    print()
 
 by = defaultdict(lambda: {"n": 0, "fail": 0, "sec": 0.0, "tok": 0, "turns": 0, "chars": 0})
 for e in rows:

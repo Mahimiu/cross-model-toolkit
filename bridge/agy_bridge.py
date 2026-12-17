@@ -326,7 +326,7 @@ def _run_agy(prompt: str, cwd: Path, tool: str, thorough: bool = False, *, mode:
         rc, response, extra, stderr = _call_agy(prompt, cwd, model, mode, timeout, extra_args)
         _log({
             "tool": tool, "cwd": str(cwd), "model": model, "thorough": thorough, "mode": mode,
-            "prompt_chars": len(prompt), "prompt_start": prompt[:120],
+            "prompt_chars": len(prompt), "prompt_start": prompt.replace(READ_ONLY_NOTE, "").strip()[:240],
             "returncode": rc, "seconds": round(time.monotonic() - started, 1),
             "usage": dict(_LAST_USAGE),
         })
