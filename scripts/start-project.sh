@@ -88,11 +88,38 @@ attach_session() {
 left_pane() {
   tmux list-panes -t "=$SESSION:agent" -F '#{pane_left} #{pane_id}' 2>/dev/null | sort -n | awk 'NR==1{print $2}'
 }
-claude_running() {
-  local pane pid
-  pane="$(left_pane)"; [ -n "$pane" ] || return 1
-  pid="$(tmux display-message -p -t "$pane" '#{pane_pid}' 2>/dev/null)"
-  [ -n "$pid" ] && pgrep -P "$pid" -f 'claude' >/dev/null 2>&1
+# Alle Nachfahren eines Prozesses (Kinder, Enkel, …)
+descendants() {
+  local c
+  for c in $(pgrep -P "$1" 2>/dev/null); do echo "$c"; descendants "$c"; done
+}
+# PIDs von Claude (inkl. caffeinate-Hülle) im linken Bereich
+claude_pids() {
+  local pane pid p
+  pane="$(left_pane)"; [ -n "$pane" ] || return 0
+  pid="$(tmux display-message -p -t "$pane" '#{pane_pid}' 2>/dev/null)"; [ -n "$pid" ] || return 0
+  for p in $(descendants "$pid"); do
+    grep -q 'claude' <<<"$(ps -o command= -p "$p" 2>/dev/null)" && echo "$p"
+  done
+  return 0
+}
+claude_running() { [ -n "$(claude_pids)" ]; }
+# Claude sauber beenden: erst /exit eintippen, sonst Prozess beenden
+stop_claude() {
+  local pane
+  pane="$(left_pane)"
+  tmux send-keys -t "$pane" Escape; sleep 0.5
+  tmux send-keys -t "$pane" C-u; sleep 0.3
+  tmux send-keys -t "$pane" -l "/exit"; sleep 0.3
+  tmux send-keys -t "$pane" Enter
+  for _ in $(seq 1 15); do claude_running || return 0; sleep 1; done
+  echo "Claude reagiert nicht auf /exit – beende den Prozess."
+  # shellcheck disable=SC2046
+  kill -TERM $(claude_pids) 2>/dev/null || true
+  for _ in $(seq 1 5); do claude_running || return 0; sleep 1; done
+  # shellcheck disable=SC2046
+  kill -KILL $(claude_pids) 2>/dev/null || true
+  sleep 1; ! claude_running
 }
 
 EXISTS=false
@@ -143,10 +170,8 @@ mkdir -p "$(dirname "$LOG")"; touch "$LOG"
 if $EXISTS; then
   if claude_running; then
     echo "Beende das laufende Claude in '$SESSION' (frischer Chat mit den aktuellen Regeln) …"
-    tmux send-keys -t "$(left_pane)" C-c
-    sleep 1; tmux send-keys -t "$(left_pane)" C-c
-    for _ in 1 2 3 4 5 6 7 8 9 10; do claude_running || break; sleep 1; done
-    if claude_running; then echo "Claude reagiert nicht. Beende es von Hand mit /exit und starte nochmals."; exit 1; fi
+    if ! stop_claude; then echo "Claude liess sich nicht beenden. Bitte von Hand /exit eingeben und nochmals starten."; exit 1; fi
+    sleep 1
   fi
   PANE="$(left_pane)"
   if [ -z "$PANE" ]; then
